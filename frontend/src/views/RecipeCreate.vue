@@ -46,7 +46,10 @@
         </el-form-item>
 
         <el-form-item label="封面图片">
-          <el-input v-model="form.cover_image_url" placeholder="请输入图片URL（选填）" />
+          <div class="cover-field">
+            <el-input v-model="form.cover_image_url" placeholder="请输入图片URL（选填）" />
+            <div class="cover-tip">不填写时，卡片和详情页会按菜名生成默认封面</div>
+          </div>
         </el-form-item>
 
         <el-row :gutter="20">
@@ -233,6 +236,7 @@ import { ref, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { recipes, admin } from '../api'
+import { fetchAllPages } from '../utils/pagedOptions'
 
 const router = useRouter()
 
@@ -284,16 +288,15 @@ function removeStep(index) {
 }
 
 // 加载标签和食材选项，供下拉选择使用
-// 后端 /admin/tags 和 /admin/ingredients 返回分页结构 {total, page, page_size, items}
-// 这里取 .items 数组并请求较大 page_size（最大 500）一次性获取全部选项
+// 食材总数超过单页上限，按 total 逐页取全，避免只加载最新 500 条
 async function loadOptions() {
   try {
-    const [tagsRes, ingredientsRes] = await Promise.all([
+    const [tagsRes, ingredients] = await Promise.all([
       admin.tags({ page_size: 500 }),
-      admin.ingredients({ page_size: 500 }),
+      fetchAllPages((params) => admin.ingredients(params)),
     ])
     tagOptions.value = tagsRes.items || []
-    ingredientOptions.value = ingredientsRes.items || []
+    ingredientOptions.value = ingredients
   } catch (e) {
     console.error(e)
   } finally {
@@ -393,6 +396,17 @@ onMounted(() => {
   margin: 0;
   color: #909399;
   font-size: 13px;
+}
+
+.cover-field {
+  width: 100%;
+}
+
+.cover-tip {
+  margin-top: 6px;
+  color: #909399;
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .form-card {

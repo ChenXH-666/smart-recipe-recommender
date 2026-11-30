@@ -41,7 +41,12 @@
         </div>
         <div v-for="(msg, idx) in messages" :key="msg._key" :class="['message', msg.role]">
           <div class="msg-avatar">
-            <el-icon v-if="msg.role === 'user'"><User /></el-icon>
+            <el-avatar
+              v-if="msg.role === 'user'"
+              :size="36"
+              :src="userStore.user?.avatar_url || undefined"
+              :icon="User"
+            />
             <el-icon v-else><MagicStick /></el-icon>
           </div>
           <div class="msg-body">
@@ -154,11 +159,13 @@ import { streamSSE } from '../utils/sse'
 import { getAuthToken } from '../utils/auth'
 import { recommendations, users, ai } from '../api'
 import { useAiChatStore } from '../stores/aiChat'
+import { useUserStore } from '../stores/user'
 
 const props = defineProps({ visible: Boolean })
 const emit = defineEmits(['update:visible'])
 
 const aiChatStore = useAiChatStore()
+const userStore = useUserStore()
 
 const messages = ref([])
 const inputText = ref('')
@@ -169,6 +176,7 @@ const chatInputRef = ref(null)
 const conversationId = ref(null)
 // AbortController：用于中断进行中的 fetch 请求
 let abortController = null
+let chatVersion = 0
 
 // 编辑消息（任意位置重答）状态
 const editingIndex = ref(-1)
@@ -204,8 +212,10 @@ async function loadQuickTips() {
 
 // 载入指定历史会话的消息，并把 conversationId 设为该会话，后续提问自动续接上下文
 async function loadConversationMessages(convId) {
+  const version = chatVersion
   try {
     const res = await users.conversationDetail(convId)
+    if (version !== chatVersion) return
     conversationId.value = convId
     messages.value = (res.messages || []).map(withHtml)
     nextTick(scrollToBottom)
@@ -237,6 +247,9 @@ async function initOpen() {
 
 // 打开抽屉时清理流式与输入状态（供 initOpen 复用）
 function newChatCleanup() {
+  chatVersion += 1
+  abortController?.abort()
+  abortController = null
   messages.value = []
   streamText.value = ''
   inputText.value = ''
@@ -311,7 +324,9 @@ async function sendMessage() {
   scrollToBottom()
 
   // 为本次请求创建独立的 AbortController
-  abortController = new AbortController()
+  const requestController = new AbortController()
+  abortController = requestController
+  const isCurrentRequest = () => abortController === requestController && !requestController.signal.aborted
 
   try {
     const { conversationId: convId } = await streamSSE({
@@ -320,20 +335,22 @@ async function sendMessage() {
         message: text,
         conversation_id: conversationId.value,
       },
-      signal: abortController.signal,
+      signal: requestController.signal,
       onChunk: (chunk) => {
+        if (!isCurrentRequest()) return
         streamText.value += chunk
         scrollToBottomThrottled()
       },
       onDone: () => {
+        if (!isCurrentRequest()) return
         // 流结束：将累积的流文本作为 AI 回复保留
         messages.value.push(withHtml({ role: 'assistant', content: streamText.value }))
         streamText.value = ''
         streaming.value = false
-        abortController = null
         scrollToBottom()
       },
     })
+    if (!isCurrentRequest()) return
     // 从响应头获取会话 ID（streamSSE 返回），后续多轮对话复用
     if (convId) conversationId.value = parseInt(convId)
     // 兜底：流自然结束但未触发 onDone 时收敛 UI 状态
@@ -343,21 +360,18 @@ async function sendMessage() {
       }
       streamText.value = ''
       streaming.value = false
-      abortController = null
     }
     // AI 完整回复结束：若抽屉是关闭状态（用户在别的页面），弹通知，点击可回到聊天窗口
     notifyAiFinished()
   } catch (e) {
-    // 用户主动中断：abortController.abort() 会抛出 AbortError
-    if (e && e.name === 'AbortError') {
-      // 已在 abortStream 中处理状态，此处无需重复
-      return
-    }
+    if (!isCurrentRequest()) return
     // 记录真实原因到控制台，便于排查（如网络/热重载导致的流中断）
     console.error('AI 流式对话失败:', e)
     messages.value.push(withHtml({ role: 'assistant', content: 'AI 服务暂时不可用，请稍后重试。' }))
+    streamText.value = ''
     streaming.value = false
-    abortController = null
+  } finally {
+    if (abortController === requestController) abortController = null
   }
 }
 

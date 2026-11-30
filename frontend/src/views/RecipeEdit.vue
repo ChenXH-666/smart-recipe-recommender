@@ -29,9 +29,12 @@
           <el-input v-model="form.description" type="textarea" :rows="3" placeholder="简要描述这道菜..." />
         </el-form-item>
         <el-form-item label="封面图片">
-          <el-input v-model="form.cover_image_url" placeholder="图片URL" />
-          <div v-if="form.cover_image_url" class="cover-preview">
-            <img :src="form.cover_image_url" alt="封面预览" />
+          <div class="cover-field">
+            <el-input v-model="form.cover_image_url" placeholder="图片URL" />
+            <div class="cover-tip">不填写时，卡片和详情页会按菜名生成默认封面</div>
+            <div v-if="form.cover_image_url" class="cover-preview">
+              <img :src="form.cover_image_url" alt="封面预览" />
+            </div>
           </div>
         </el-form-item>
         <el-form-item label="难度">
@@ -180,6 +183,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { recipes, admin } from '../api'
 import { useUserStore } from '../stores/user'
+import { fetchAllPages } from '../utils/pagedOptions'
 
 const route = useRoute()
 const router = useRouter()
@@ -204,15 +208,18 @@ const form = reactive({
 })
 
 // 加载标签和食材选项
-// 后端 /admin/tags 和 /admin/ingredients 返回分页结构 {total, page, page_size, items}
-// 这里取 .items 数组并请求较大 page_size（最大 500）一次性获取全部选项
+// 食材总数超过单页上限，按 total 逐页取全，避免只加载最新 500 条
 async function loadMeta() {
-  const [tagsRes, ingsRes] = await Promise.all([
-    admin.tags({ page_size: 500 }),
-    admin.ingredients({ page_size: 500 }),
-  ])
-  allTags.value = tagsRes.items || []
-  allIngredients.value = ingsRes.items || []
+  try {
+    const [tagsRes, ingredients] = await Promise.all([
+      admin.tags({ page_size: 500 }),
+      fetchAllPages((params) => admin.ingredients(params)),
+    ])
+    allTags.value = tagsRes.items || []
+    allIngredients.value = ingredients
+  } catch (e) {
+    console.error(e)
+  }
 }
 
 // 加载已有菜谱数据并填充到表单
@@ -252,10 +259,8 @@ async function loadRecipe() {
       duration: step.duration ?? null,
     }))
   } catch (e) {
-    // 404 或其他错误：保持表单为空，触发 v-if="!loading && !form.title" 兜底 UI
-    // 错误已由全局拦截器提示，此处仅需静默处理避免 "Unhandled error" Vue 警告
-  } finally {
-    loading.value = false
+    // 404 或其他错误：保持表单为空，错误已由全局拦截器提示；
+    // 此处静默处理，避免 "Unhandled error" Vue 警告
   }
 }
 
@@ -333,8 +338,10 @@ async function handleSubmit(asDraft = false) {
   }
 }
 
-onMounted(() => {
-  Promise.all([loadMeta(), loadRecipe()])
+onMounted(async () => {
+  // 等菜谱与标签/食材选项都加载完再放行页面，避免下拉框先出现但选项不完整
+  await Promise.all([loadMeta(), loadRecipe()])
+  loading.value = false
 })
 </script>
 
@@ -386,6 +393,17 @@ onMounted(() => {
   font-size: 16px;
   font-weight: 600;
   margin: 0;
+}
+
+.cover-field {
+  width: 100%;
+}
+
+.cover-tip {
+  margin-top: 6px;
+  color: #909399;
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .cover-preview {

@@ -2,14 +2,14 @@
   <div class="recipe-card" @click="$router.push('/recipes/' + recipe.id)">
     <div class="card-image">
       <img
-        v-if="displayImageUrl && !imgFailed"
+        v-if="showCoverImage"
         :src="displayImageUrl"
         :alt="recipe.title"
         loading="lazy"
         @error="onImgError"
       />
-      <div v-if="!displayImageUrl || imgFailed" class="image-placeholder">
-        <el-icon :size="48"><Picture /></el-icon>
+      <div v-else class="image-placeholder" :style="placeholderStyle">
+        <span class="image-placeholder-title">{{ recipe.title }}</span>
       </div>
       <div v-if="recipe.difficulty" class="difficulty-tag" :class="'diff-' + recipe.difficulty">
         {{ difficultyMap[recipe.difficulty] || recipe.difficulty }}
@@ -66,6 +66,7 @@ import { ref, computed } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRecipeCartStore } from '../stores/recipeCart'
 import { useTodoListStore } from '../stores/todoList'
+import { coverPlaceholderStyle, isDefaultCoverUrl } from '../utils/coverPlaceholder'
 
 /**
  * RecipeCard 组件
@@ -113,6 +114,10 @@ const displayTags = computed(() => {
 
 // 统一图片地址（相对路径 /static/... 与绝对 https 外链均可直接作为 src）
 const displayImageUrl = computed(() => props.recipe.cover_image_url || '')
+const showCoverImage = computed(
+  () => !!displayImageUrl.value && !imgFailed.value && !isDefaultCoverUrl(displayImageUrl.value)
+)
+const placeholderStyle = computed(() => coverPlaceholderStyle(props.recipe.title))
 </script>
 
 <style scoped>
@@ -191,8 +196,17 @@ const displayImageUrl = computed(() => props.recipe.cover_image_url || '')
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #c0c4cc;
-  background: linear-gradient(135deg, #f5f7fa 0%, #e8ecf1 100%);
+  padding: 0 18px;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.image-placeholder-title {
+  color: #fff;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
 }
 
 .difficulty-tag {

@@ -10,11 +10,11 @@
       <!-- 顶部内容 -->
       <el-card class="detail-hero" shadow="never">
         <div class="hero-layout">
-          <div class="hero-image" v-if="recipe.cover_image_url">
+          <div class="hero-image" v-if="hasCoverImage">
             <img :src="recipe.cover_image_url" :alt="recipe.title" />
           </div>
-          <div class="hero-image" v-else>
-            <el-icon :size="96"><Picture /></el-icon>
+          <div class="hero-image default-cover" v-else :style="coverPlaceholder">
+            <span>{{ recipe.title }}</span>
           </div>
           <div class="hero-info">
             <h1 class="title">{{ recipe.title }}</h1>
@@ -339,6 +339,7 @@ import { useUserStore } from '../stores/user'
 import { useRecipeCartStore } from '../stores/recipeCart'
 import { User } from '@element-plus/icons-vue'
 import { recipes, users, reviews as reviewsApi, admin, cookingNotes as cookingNotesApi } from '../api'
+import { coverPlaceholderStyle, isDefaultCoverUrl } from '../utils/coverPlaceholder'
 
 const route = useRoute()
 const cart = useRecipeCartStore()
@@ -354,6 +355,11 @@ const reviewForm = reactive({ rating: 0, content: '' })
 
 const difficultyMap = { easy: '简单', medium: '中等', hard: '困难' }
 const difficultyTypeMap = { easy: 'success', medium: 'warning', hard: 'danger' }
+
+const hasCoverImage = computed(
+  () => !!recipe.value?.cover_image_url && !isDefaultCoverUrl(recipe.value.cover_image_url)
+)
+const coverPlaceholder = computed(() => coverPlaceholderStyle(recipe.value?.title))
 
 // 只有菜谱作者本人才能看到编辑按钮
 const canEdit = computed(() => {
@@ -553,6 +559,20 @@ onMounted(async () => {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.default-cover {
+  padding: 0 24px;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.default-cover span {
+  color: #fff;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
 }
 
 .hero-info {
