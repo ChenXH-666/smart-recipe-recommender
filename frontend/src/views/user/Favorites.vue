@@ -17,11 +17,18 @@
       <div v-if="tab === 'recipe' && recipeItems.length" class="grid">
         <div v-for="item in recipeItems" :key="item.favorite_id || item.data?.id" class="grid-item">
           <div class="recipe-card" @click="goRecipe(item.data?.id)">
-            <div class="card-image" v-if="item.data?.cover_image_url">
-              <img :src="item.data.cover_image_url" :alt="item.data.title" />
-            </div>
-            <div class="card-image" v-else>
-              <el-icon :size="48"><Picture /></el-icon>
+            <div
+              class="card-image"
+              :class="{ 'cover-default': !hasRealCover(item) }"
+              :style="hasRealCover(item) ? undefined : coverPlaceholderStyle(item.data?.title)"
+            >
+              <img
+                v-if="hasRealCover(item)"
+                :src="item.data.cover_image_url"
+                :alt="item.data.title"
+                @error="onCoverError(item)"
+              />
+              <span v-else class="card-cover-title">{{ item.data?.title || '（已删除）' }}</span>
             </div>
             <div class="card-body">
               <h3 class="card-title">{{ item.data?.title || '（已删除）' }}</h3>
@@ -103,6 +110,7 @@ import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { users } from '../../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { coverPlaceholderStyle, isDefaultCoverUrl } from '../../utils/coverPlaceholder'
 
 const router = useRouter()
 const tab = ref('recipe')
@@ -119,6 +127,23 @@ const difficultyTypeMap = { easy: 'success', medium: 'warning', hard: 'danger' }
 // 但返回的 items 中仍有 type 字段，这里做前端二次过滤以确保数据正确性
 const recipeItems = computed(() => items.value.filter(i => i.type === 'recipe'))
 const planItems = computed(() => items.value.filter(i => i.type === 'meal_plan'))
+
+// 旧默认封面图/加载失败时，统一用渐变 + 菜名占位
+const failedCoverIds = ref(new Set())
+
+function coverKey(item) {
+  return item.favorite_id ?? item.data?.id
+}
+
+function hasRealCover(item) {
+  return !!item.data?.cover_image_url
+    && !isDefaultCoverUrl(item.data.cover_image_url)
+    && !failedCoverIds.value.has(coverKey(item))
+}
+
+function onCoverError(item) {
+  failedCoverIds.value = new Set(failedCoverIds.value).add(coverKey(item))
+}
 
 const isEmpty = computed(() => {
   if (loading.value) return false
@@ -186,8 +211,8 @@ load()
 
 .header-card {
   margin-bottom: 16px;
-  border-radius: 8px;
-  border: 1px solid #ebeef5;
+  border-radius: 14px;
+  border: 1px solid #e6ecf5;
 }
 
 .page-header {
@@ -197,13 +222,14 @@ load()
 .header-info h1 {
   margin: 0 0 4px;
   font-size: 22px;
-  color: #1f2937;
+  color: #1e293b;
   font-weight: 700;
+  letter-spacing: 0.2px;
 }
 
 .header-info .subtitle {
   margin: 0;
-  color: #909399;
+  color: #64748b;
   font-size: 13px;
 }
 
@@ -225,12 +251,12 @@ load()
 .recipe-card,
 .plan-card {
   background: #fff;
-  border-radius: 8px;
+  border-radius: 14px;
   overflow: hidden;
   cursor: pointer;
-  transition: all 0.2s;
-  border: 1px solid #ebeef5;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+  border: 1px solid #e6ecf5;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 18px rgba(15, 23, 42, 0.04);
   display: flex;
   flex-direction: column;
 }
@@ -238,25 +264,43 @@ load()
 .recipe-card:hover,
 .plan-card:hover {
   transform: translateY(-3px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
-  border-color: #bfdbfe;
+  box-shadow: 0 14px 32px rgba(37, 99, 235, 0.12);
+  border-color: #c7d9f5;
 }
 
 .card-image {
   width: 100%;
   height: 160px;
   overflow: hidden;
-  background: linear-gradient(135deg, #f5f7fa 0%, #e8ecf1 100%);
+  background: linear-gradient(135deg, #eef2f8 0%, #e4eaf3 100%);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #c0c4cc;
+  color: #b6c2d4;
 }
 
 .card-image img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.card-image.cover-default {
+  padding: 0 20px;
+  box-sizing: border-box;
+}
+
+.card-cover-title {
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .plan-icon {
@@ -278,9 +322,9 @@ load()
 
 .card-title,
 .plan-title {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
-  color: #1f2937;
+  color: #1e293b;
   margin: 0 0 8px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -289,9 +333,9 @@ load()
 
 .plan-desc {
   font-size: 13px;
-  color: #909399;
+  color: #64748b;
   margin: 0 0 12px;
-  line-height: 1.5;
+  line-height: 1.55;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -303,7 +347,7 @@ load()
   display: flex;
   gap: 12px;
   font-size: 12px;
-  color: #909399;
+  color: #94a3b8;
   align-items: center;
   padding-bottom: 12px;
 }
@@ -316,7 +360,7 @@ load()
 
 .card-footer {
   padding-top: 12px;
-  border-top: 1px dashed #ebeef5;
+  border-top: 1px dashed #eef2f7;
   margin-top: auto;
 }
 
@@ -324,10 +368,10 @@ load()
   grid-column: 1 / -1;
   text-align: center;
   padding: 60px 20px;
-  color: #909399;
+  color: #94a3b8;
   background: #fff;
-  border-radius: 8px;
-  border: 1px solid #ebeef5;
+  border-radius: 14px;
+  border: 1px solid #e6ecf5;
 }
 
 .empty-state p {
@@ -338,7 +382,7 @@ load()
 .pagination {
   display: flex;
   justify-content: center;
-  padding: 16px 0;
+  padding: 20px 0 8px;
 }
 
 @media (max-width: 767px) {

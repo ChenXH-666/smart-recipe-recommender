@@ -113,7 +113,7 @@ async function handleLogin() {
 <style scoped>
 .login-page {
   min-height: 100vh;
-  background: linear-gradient(135deg, #f0f5ff 0%, #e8f0fe 100%);
+  background: linear-gradient(135deg, #eff4fc 0%, #e8eefb 55%, #f5f8fd 100%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -126,14 +126,15 @@ async function handleLogin() {
   max-width: 960px;
   height: 560px;
   background: #fff;
-  border-radius: 8px;
+  border-radius: 18px;
+  border: 1px solid #e3eaf5;
   overflow: hidden;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.12);
 }
 
 .login-left {
   flex: 1;
-  background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
+  background: linear-gradient(150deg, #0f2a5f 0%, #1e3a8a 45%, #2563eb 100%);
   color: #fff;
   padding: 48px 40px;
   display: flex;
@@ -146,17 +147,10 @@ async function handleLogin() {
 .login-left::before {
   content: '';
   position: absolute;
-  top: -50%;
-  right: -50%;
-  width: 200%;
-  height: 200%;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.08) 0%, transparent 50%);
-  animation: rotate 30s linear infinite;
-}
-
-@keyframes rotate {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  inset: 0;
+  background: radial-gradient(circle at 15% 8%, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 34%),
+    radial-gradient(circle at 88% 92%, rgba(96, 165, 250, 0.28) 0%, rgba(96, 165, 250, 0) 46%);
+  pointer-events: none;
 }
 
 .brand {
@@ -168,19 +162,20 @@ async function handleLogin() {
   font-size: 28px;
   font-weight: 700;
   margin: 16px 0 8px;
-  letter-spacing: 1px;
+  letter-spacing: 0.5px;
+  color: #ffffff;
 }
 
 .brand p {
   font-size: 14px;
   opacity: 0.85;
-  line-height: 1.6;
+  line-height: 1.65;
 }
 
 .features {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 16px;
+  gap: 14px;
   position: relative;
   z-index: 1;
 }
@@ -189,9 +184,10 @@ async function handleLogin() {
   display: flex;
   align-items: center;
   gap: 10px;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.13);
   padding: 12px 16px;
-  border-radius: 6px;
+  border-radius: 10px;
   font-size: 14px;
   backdrop-filter: blur(10px);
 }
@@ -217,14 +213,14 @@ async function handleLogin() {
 
 .card-header h2 {
   font-size: 26px;
-  font-weight: 600;
-  color: #1f2937;
+  font-weight: 700;
+  color: #1e293b;
   margin-bottom: 8px;
 }
 
 .card-header p {
   font-size: 14px;
-  color: #9ca3af;
+  color: #94a3b8;
 }
 
 .login-form {
@@ -233,16 +229,16 @@ async function handleLogin() {
 
 .login-form :deep(.el-input__wrapper) {
   padding: 4px 12px;
-  border-radius: 6px;
-  box-shadow: 0 0 0 1px #e5e7eb;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px #dfe7f2;
 }
 
 .login-form :deep(.el-input__wrapper:hover) {
-  box-shadow: 0 0 0 1px #2563eb;
+  box-shadow: 0 0 0 1px #b9cdf0;
 }
 
 .login-form :deep(.el-input__wrapper.is-focus) {
-  box-shadow: 0 0 0 1px #2563eb;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.22);
 }
 
 .card-footer {

@@ -9,11 +9,11 @@
     <template v-if="plan">
       <el-card class="detail-hero" shadow="never">
         <div class="hero-layout">
-          <div class="hero-image" v-if="plan.cover_image_url">
-            <img :src="plan.cover_image_url" :alt="plan.title" />
+          <div class="hero-image" v-if="hasCoverImage">
+            <img :src="plan.cover_image_url" :alt="plan.title" @error="coverFailed = true" />
           </div>
-          <div class="hero-image" v-else>
-            <el-icon :size="72"><Menu /></el-icon>
+          <div class="hero-image default-cover" v-else :style="coverPlaceholder">
+            <span>{{ plan.title }}</span>
           </div>
           <div class="hero-info">
             <h1 class="title">{{ plan.title }}</h1>
@@ -170,6 +170,7 @@ import { useUserStore } from '../stores/user'
 import { Star, Edit, Delete, ShoppingCart, CopyDocument } from '@element-plus/icons-vue'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { mealPlans, users, admin } from '../api'
+import { coverPlaceholderStyle, isDefaultCoverUrl } from '../utils/coverPlaceholder'
 
 const route = useRoute()
 const router = useRouter()
@@ -179,6 +180,14 @@ const plan = ref(null)
 const isFaved = ref(false)
 const shoppingVisible = ref(false)
 const shopping = ref(null)
+const coverFailed = ref(false)
+
+const hasCoverImage = computed(
+  () => !!plan.value?.cover_image_url
+    && !isDefaultCoverUrl(plan.value.cover_image_url)
+    && !coverFailed.value
+)
+const coverPlaceholder = computed(() => coverPlaceholderStyle(plan.value?.title))
 
 // 生成本套餐的购物清单并打开弹窗
 async function openShopping() {
@@ -264,6 +273,7 @@ async function confirmAudit() {
 
 // 加载套餐详情（onMounted 与审核完成后复用）
 async function loadPlan() {
+  coverFailed.value = false
   try {
     plan.value = await mealPlans.detail(route.params.id)
   } catch (e) {
@@ -362,26 +372,27 @@ onMounted(async () => {
 
 .detail-hero {
   margin-bottom: 16px;
-  border-radius: 8px;
-  border: 1px solid #ebeef5;
+  border-radius: 14px;
+  border: 1px solid #e6ecf5;
 }
 
 .hero-layout {
   display: flex;
-  gap: 24px;
+  gap: 26px;
 }
 
 .hero-image {
   flex-shrink: 0;
   width: 320px;
   height: 220px;
-  border-radius: 8px;
+  border-radius: 12px;
   overflow: hidden;
   background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
   display: flex;
   align-items: center;
   justify-content: center;
   color: #2563eb;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05) inset;
 }
 
 .hero-image img {
@@ -390,27 +401,43 @@ onMounted(async () => {
   object-fit: cover;
 }
 
+.default-cover {
+  padding: 0 24px;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.default-cover span {
+  color: #fff;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+
 .hero-info {
   flex: 1;
   min-width: 0;
 }
 
 .title {
-  font-size: 26px;
+  font-size: 27px;
   font-weight: 700;
-  color: #1f2937;
-  margin: 0 0 8px;
+  color: #1e293b;
+  margin: 0 0 10px;
+  line-height: 1.35;
+  letter-spacing: 0.2px;
 }
 
 .description {
-  color: #606266;
-  line-height: 1.6;
+  color: #475569;
+  line-height: 1.7;
   margin: 0 0 16px;
   font-size: 14px;
 }
 
 .description.placeholder {
-  color: #c0c4cc;
+  color: #b6c2d4;
 }
 
 .meta-row {
@@ -424,17 +451,21 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #606266;
+  color: #475569;
   font-size: 14px;
+}
+
+.meta-item .el-icon {
+  color: #94a3b8;
 }
 
 .action-row {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding-top: 16px;
-  margin-top: 4px;
-  border-top: 1px solid #ebeef5;
+  gap: 10px;
+  padding-top: 18px;
+  margin-top: 14px;
+  border-top: 1px solid #eef2f8;
 }
 
 .reject-alert {
@@ -442,15 +473,19 @@ onMounted(async () => {
 }
 
 .section-card {
-  border-radius: 8px;
-  border: 1px solid #ebeef5;
+  border-radius: 14px;
+  border: 1px solid #e6ecf5;
 }
 
 .section-header {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #1f2937;
+  color: #1e293b;
+}
+
+.section-header > .el-icon {
+  color: #2563eb;
 }
 
 .section-header h3 {
@@ -467,27 +502,36 @@ onMounted(async () => {
 
 .item-card {
   cursor: pointer;
-  transition: all 0.2s;
-  border-radius: 8px;
-  border: 1px solid #ebeef5;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease,
+    background-color 0.2s ease;
+  border-radius: 10px;
+  border: 1px solid #eef2f8;
   padding: 14px 16px;
   display: flex;
   align-items: center;
   gap: 12px;
-  background: #f8fafc;
+  background: #f8fafd;
 }
 
 .item-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.09);
   border-color: #bfdbfe;
-  background: #fff;
+  background: #ffffff;
+}
+
+.item-card :deep(.el-card__body) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 0;
 }
 
 .item-index {
   width: 32px;
   height: 32px;
-  background: #2563eb;
+  background: linear-gradient(135deg, #3b82f6, #2563eb);
   color: #fff;
   border-radius: 50%;
   display: flex;
@@ -496,6 +540,7 @@ onMounted(async () => {
   font-weight: 600;
   font-size: 14px;
   flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.22);
 }
 
 .item-content {
@@ -505,9 +550,9 @@ onMounted(async () => {
 
 .item-content h4 {
   font-size: 14px;
-  color: #1f2937;
+  color: #1e293b;
   margin: 0 0 4px;
-  font-weight: 500;
+  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -515,17 +560,17 @@ onMounted(async () => {
 
 .item-note {
   font-size: 12px;
-  color: #909399;
+  color: #94a3b8;
   margin: 0;
 }
 
 .item-arrow {
-  color: #909399;
+  color: #b6c2d4;
   flex-shrink: 0;
 }
 
 .shop-summary {
-  color: #374151;
+  color: #334155;
   font-weight: 600;
   margin: 0 0 12px;
   display: flex;
@@ -536,7 +581,7 @@ onMounted(async () => {
 .shop-hint {
   font-size: 12px;
   font-weight: 400;
-  color: #909399;
+  color: #94a3b8;
   text-align: right;
 }
 .shop-list {
@@ -551,19 +596,20 @@ onMounted(async () => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 12px;
-  border: 1px solid #eef2f7;
-  border-radius: 6px;
+  padding: 9px 12px;
+  border: 1px solid #eef2f8;
+  border-radius: 8px;
+  background: #fbfcfe;
 }
 .shop-name {
   font-weight: 600;
-  color: #1f2937;
+  color: #1e293b;
 }
 
 .empty-inline {
   text-align: center;
   padding: 40px 20px;
-  color: #909399;
+  color: #94a3b8;
   font-size: 14px;
 }
 

@@ -18,11 +18,18 @@
       <div v-if="items.length" class="grid">
         <div v-for="h in items" :key="h.id" class="grid-item">
           <div class="recipe-card" @click="goDetail(h.data?.id)">
-            <div class="card-image" v-if="h.data?.cover_image_url">
-              <img :src="h.data.cover_image_url" :alt="h.data.title" />
-            </div>
-            <div class="card-image" v-else>
-              <el-icon :size="48"><Picture /></el-icon>
+            <div
+              class="card-image"
+              :class="{ 'cover-default': !hasRealCover(h) }"
+              :style="hasRealCover(h) ? undefined : coverPlaceholderStyle(h.data?.title)"
+            >
+              <img
+                v-if="hasRealCover(h)"
+                :src="h.data.cover_image_url"
+                :alt="h.data.title"
+                @error="onCoverError(h)"
+              />
+              <span v-else class="card-cover-title">{{ h.data?.title || '（已删除）' }}</span>
             </div>
             <div class="card-body">
               <h3 class="card-title">{{ h.data?.title || '（已删除）' }}</h3>
@@ -71,6 +78,7 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { users } from '../../api'
+import { coverPlaceholderStyle, isDefaultCoverUrl } from '../../utils/coverPlaceholder'
 
 const router = useRouter()
 const items = ref([])
@@ -78,6 +86,19 @@ const total = ref(0)
 const page = ref(1)
 const pageSize = 12
 const loading = ref(false)
+
+// 旧默认封面图/加载失败时，统一用渐变 + 菜名占位
+const failedCoverIds = ref(new Set())
+
+function hasRealCover(h) {
+  return !!h.data?.cover_image_url
+    && !isDefaultCoverUrl(h.data.cover_image_url)
+    && !failedCoverIds.value.has(h.id)
+}
+
+function onCoverError(h) {
+  failedCoverIds.value = new Set(failedCoverIds.value).add(h.id)
+}
 
 function formatDate(d) {
   if (!d) return '—'
@@ -112,8 +133,8 @@ onMounted(load)
 
 .header-card {
   margin-bottom: 16px;
-  border-radius: 8px;
-  border: 1px solid #ebeef5;
+  border-radius: 14px;
+  border: 1px solid #e6ecf5;
 }
 
 .page-header {
@@ -126,13 +147,14 @@ onMounted(load)
 .header-info h1 {
   margin: 0 0 4px;
   font-size: 22px;
-  color: #1f2937;
+  color: #1e293b;
   font-weight: 700;
+  letter-spacing: 0.2px;
 }
 
 .header-info .subtitle {
   margin: 0;
-  color: #909399;
+  color: #64748b;
   font-size: 13px;
 }
 
@@ -149,37 +171,55 @@ onMounted(load)
 
 .recipe-card {
   background: #fff;
-  border-radius: 8px;
+  border-radius: 14px;
   overflow: hidden;
   cursor: pointer;
-  transition: all 0.2s;
-  border: 1px solid #ebeef5;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+  border: 1px solid #e6ecf5;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 18px rgba(15, 23, 42, 0.04);
   display: flex;
   flex-direction: column;
 }
 
 .recipe-card:hover {
   transform: translateY(-3px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
-  border-color: #bfdbfe;
+  box-shadow: 0 14px 32px rgba(37, 99, 235, 0.12);
+  border-color: #c7d9f5;
 }
 
 .card-image {
   width: 100%;
   height: 160px;
   overflow: hidden;
-  background: linear-gradient(135deg, #f5f7fa 0%, #e8ecf1 100%);
+  background: linear-gradient(135deg, #eef2f8 0%, #e4eaf3 100%);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #c0c4cc;
+  color: #b6c2d4;
 }
 
 .card-image img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.card-image.cover-default {
+  padding: 0 20px;
+  box-sizing: border-box;
+}
+
+.card-cover-title {
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .card-body {
@@ -190,9 +230,9 @@ onMounted(load)
 }
 
 .card-title {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
-  color: #1f2937;
+  color: #1e293b;
   margin: 0 0 6px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -201,9 +241,9 @@ onMounted(load)
 
 .card-desc {
   font-size: 13px;
-  color: #909399;
+  color: #64748b;
   margin: 0 0 12px;
-  line-height: 1.5;
+  line-height: 1.55;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -214,10 +254,10 @@ onMounted(load)
   display: flex;
   gap: 8px;
   font-size: 12px;
-  color: #909399;
+  color: #94a3b8;
   align-items: center;
   padding-top: 10px;
-  border-top: 1px dashed #ebeef5;
+  border-top: 1px dashed #eef2f7;
 }
 
 .meta-right {
@@ -230,10 +270,10 @@ onMounted(load)
 .empty-state {
   text-align: center;
   padding: 60px 20px;
-  color: #909399;
+  color: #94a3b8;
   background: #fff;
-  border-radius: 8px;
-  border: 1px solid #ebeef5;
+  border-radius: 14px;
+  border: 1px solid #e6ecf5;
 }
 
 .empty-state p {
@@ -244,7 +284,7 @@ onMounted(load)
 .pagination {
   display: flex;
   justify-content: center;
-  padding: 16px 0;
+  padding: 20px 0 8px;
 }
 
 @media (max-width: 767px) {

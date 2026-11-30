@@ -19,7 +19,14 @@
 
     <div v-loading="loading" class="list">
       <div v-for="r in items" :key="r.id" class="row-card" @click="$router.push(`/recipes/${r.id}`)">
-        <img class="cover" :src="r.cover_image_url || ''" :onerror="fallbackImg" alt="" />
+        <div
+          class="cover"
+          :class="{ 'cover-default': !hasRealCover(r) }"
+          :style="hasRealCover(r) ? undefined : coverPlaceholderStyle(r.title)"
+        >
+          <img v-if="hasRealCover(r)" :src="r.cover_image_url" :alt="r.title" @error="onCoverError(r)" />
+          <span v-else class="cover-title">{{ r.title }}</span>
+        </div>
         <div class="info">
           <div class="title-line">
             <span class="title">{{ r.title }}</span>
@@ -59,6 +66,7 @@
 import { ref, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { recipes } from '../../api'
+import { coverPlaceholderStyle, isDefaultCoverUrl } from '../../utils/coverPlaceholder'
 
 const statusFilter = ref('')
 const items = ref([])
@@ -85,7 +93,17 @@ const statusMap = {
   draft: { label: '草稿' },
   rejected: { label: '已驳回' },
 }
-const fallbackImg = "this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 fill=%22%23f3f4f6%22/></svg>'"
+const failedCoverIds = ref(new Set())
+
+function hasRealCover(r) {
+  return !!r.cover_image_url
+    && !isDefaultCoverUrl(r.cover_image_url)
+    && !failedCoverIds.value.has(r.id)
+}
+
+function onCoverError(r) {
+  failedCoverIds.value = new Set(failedCoverIds.value).add(r.id)
+}
 
 function statusMeta(s) { return statusMap[s] || { label: s || '未知' } }
 
@@ -120,25 +138,29 @@ load()
 </script>
 
 <style scoped>
-.my-recipes { max-width: 1050px; }
-.head { border-radius: 14px; border: 1px solid #ebeef5; margin-bottom: 16px; }
-.head-row { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 14px; }
-.head h2 { margin: 0; font-size: 20px; }
+.my-recipes { max-width: 1050px; margin: 0 auto; }
+.head { border-radius: 14px; border: 1px solid #e6ecf5; margin-bottom: 16px; }
+.head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 14px; }
+.head h2 { margin: 0; font-size: 21px; font-weight: 700; color: #1e293b; letter-spacing: 0.2px; }
 
 /* 胶囊筛选 */
 .capsule-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
 .capsule {
   padding: 5px 18px;
   border-radius: 999px;
-  background: #f3f4f6;
-  color: #4b5563;
+  background: #f1f5f9;
+  color: #475569;
   font-size: 13px;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
   user-select: none;
 }
-.capsule:hover { background: #eef2ff; color: #2563eb; }
-.capsule.active { background: #2563eb; color: #fff; }
+.capsule:hover { background: #eff6ff; color: #2563eb; }
+.capsule.active {
+  background: #2563eb;
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.24);
+}
 
 /* 卡片：左图右文 */
 .list { display: flex; flex-direction: column; gap: 14px; }
@@ -147,22 +169,46 @@ load()
   gap: 18px;
   align-items: center;
   background: #fff;
-  border: 1px solid #ebeef5;
+  border: 1px solid #e6ecf5;
   border-radius: 14px;
   padding: 14px 18px;
   cursor: pointer;
-  transition: all 0.2s;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.04);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 18px rgba(15, 23, 42, 0.04);
 }
 .row-card:hover {
   transform: translateY(-3px);
-  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.10);
-  border-color: #bfdbfe;
+  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.1);
+  border-color: #c7d9f5;
 }
-.cover { width: 132px; height: 88px; object-fit: cover; border-radius: 10px; flex-shrink: 0; }
+.cover {
+  width: 132px;
+  height: 88px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #eef2f8;
+}
+.cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cover-default { padding: 0 10px; box-sizing: border-box; }
+.cover-title {
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
 .info { flex: 1; min-width: 0; }
 .title-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.title { font-size: 16px; font-weight: 600; color: #1f2937; }
+.title { font-size: 16px; font-weight: 600; color: #1e293b; }
 
 /* 状态彩色圆角标签 */
 .status-pill {
@@ -178,9 +224,10 @@ load()
 
 /* 简介两行截断 */
 .desc {
-  color: #6b7280;
+  color: #64748b;
   font-size: 13px;
   margin: 6px 0 8px;
+  line-height: 1.55;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -199,7 +246,7 @@ load()
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.meta { display: flex; gap: 16px; color: #909399; font-size: 12px; align-items: center; }
+.meta { display: flex; gap: 16px; color: #94a3b8; font-size: 12px; align-items: center; }
 .meta .el-icon { margin-right: 2px; vertical-align: -2px; }
 
 /* 操作按钮横向排布，弱化删除 */
@@ -209,7 +256,7 @@ load()
 .del-btn:hover { color: #dc2626; background: #fef2f2; }
 
 .pagination { display: flex; justify-content: center; padding: 16px 0; }
-.empty-box { background: #fff; border: 1px solid #ebeef5; border-radius: 14px; padding: 40px 20px; }
+.empty-box { background: #fff; border: 1px solid #e6ecf5; border-radius: 14px; padding: 40px 20px; }
 
 @media (max-width: 767px) {
   .head-row { flex-direction: column; align-items: stretch; gap: 10px; }

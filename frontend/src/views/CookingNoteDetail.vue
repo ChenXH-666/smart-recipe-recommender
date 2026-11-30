@@ -336,12 +336,13 @@ onMounted(async () => {
 <style scoped>
 .note-detail-page {
   max-width: 900px;
+  margin: 0 auto;
 }
 
 .detail-card {
   margin-bottom: 16px;
-  border-radius: 8px;
-  border: 1px solid #ebeef5;
+  border-radius: 14px;
+  border: 1px solid #e6ecf5;
 }
 
 .note-header {
@@ -366,25 +367,26 @@ onMounted(async () => {
 
 .note-user strong {
   font-size: 15px;
-  color: #1f2937;
-  font-weight: 500;
+  color: #1e293b;
+  font-weight: 600;
 }
 
 .note-time {
   font-size: 13px;
-  color: #909399;
+  color: #94a3b8;
 }
 
 .note-title {
-  font-size: 22px;
+  font-size: 23px;
   font-weight: 700;
-  color: #1f2937;
+  color: #1e293b;
   margin: 0 0 16px;
   line-height: 1.4;
+  letter-spacing: 0.2px;
 }
 
 .note-content {
-  color: #4b5563;
+  color: #334155;
   line-height: 1.8;
   font-size: 15px;
   margin-bottom: 16px;
@@ -474,9 +476,9 @@ onMounted(async () => {
 .note-image {
   width: 160px;
   height: 160px;
-  border-radius: 8px;
+  border-radius: 10px;
   overflow: hidden;
-  border: 1px solid #ebeef5;
+  border: 1px solid #e6ecf5;
 }
 
 .note-meta {
@@ -485,9 +487,9 @@ onMounted(async () => {
   flex-wrap: wrap;
   gap: 16px;
   padding-top: 16px;
-  border-top: 1px dashed #ebeef5;
+  border-top: 1px dashed #eef2f8;
   font-size: 13px;
-  color: #909399;
+  color: #94a3b8;
 }
 
 .meta-item {
@@ -509,8 +511,8 @@ onMounted(async () => {
 }
 
 .comments-card {
-  border-radius: 8px;
-  border: 1px solid #ebeef5;
+  border-radius: 14px;
+  border: 1px solid #e6ecf5;
 }
 
 .section-header {
@@ -519,7 +521,11 @@ onMounted(async () => {
   gap: 8px;
   font-size: 16px;
   font-weight: 600;
-  color: #1f2937;
+  color: #1e293b;
+}
+
+.section-header > .el-icon {
+  color: #2563eb;
 }
 
 .section-header h3 {
@@ -538,10 +544,11 @@ onMounted(async () => {
 .login-tip {
   margin-bottom: 20px;
   padding: 12px 16px;
-  background: #f5f7fa;
-  border-radius: 6px;
+  background: #f8fafd;
+  border: 1px solid #eef2f8;
+  border-radius: 10px;
   font-size: 14px;
-  color: #606266;
+  color: #64748b;
 }
 
 .login-tip a {
@@ -552,13 +559,13 @@ onMounted(async () => {
 .empty-inline {
   text-align: center;
   padding: 32px 0;
-  color: #909399;
+  color: #94a3b8;
   font-size: 14px;
 }
 
 .comment-item {
   padding: 16px 0;
-  border-bottom: 1px solid #f0f2f5;
+  border-bottom: 1px solid #eef2f8;
 }
 
 .comment-item:last-child {
@@ -578,18 +585,18 @@ onMounted(async () => {
 
 .comment-user strong {
   font-size: 14px;
-  color: #1f2937;
-  font-weight: 500;
+  color: #1e293b;
+  font-weight: 600;
 }
 
 .comment-time {
   font-size: 12px;
-  color: #909399;
+  color: #94a3b8;
 }
 
 .comment-content {
   margin: 0 0 0 46px;
-  color: #4b5563;
+  color: #334155;
   line-height: 1.7;
   font-size: 14px;
   white-space: pre-wrap;

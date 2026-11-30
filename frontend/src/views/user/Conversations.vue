@@ -203,12 +203,13 @@ onMounted(load)
 <style scoped>
 .conversations-page {
   max-width: 1200px;
+  margin: 0 auto;
 }
 
 .header-card {
   margin-bottom: 20px;
-  border-radius: 12px;
-  border: 1px solid #ebeef5;
+  border-radius: 14px;
+  border: 1px solid #e6ecf5;
 }
 
 .page-header {
@@ -221,8 +222,9 @@ onMounted(load)
 .header-info h1 {
   margin: 0;
   font-size: 22px;
-  color: #1f2937;
+  color: #1e293b;
   font-weight: 700;
+  letter-spacing: 0.2px;
 }
 
 .conv-count {
@@ -261,17 +263,19 @@ onMounted(load)
 .conv-card {
   background: #fff;
   border-radius: 16px;
-  box-shadow: 0 2px 12px rgba(31, 41, 55, 0.06);
+  border: 1px solid #e6ecf5;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.04);
   padding: 18px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  transition: box-shadow 0.25s ease, transform 0.25s ease;
+  transition: box-shadow 0.25s ease, transform 0.25s ease, border-color 0.25s ease;
 }
 
 .conv-card:hover {
-  box-shadow: 0 8px 24px rgba(37, 99, 235, 0.12);
+  box-shadow: 0 14px 32px rgba(37, 99, 235, 0.12);
+  border-color: #c7d9f5;
   transform: translateY(-2px);
 }
 
@@ -286,12 +290,13 @@ onMounted(load)
 .user-bubble {
   flex: 1;
   min-width: 0;
-  background: #2563eb;
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
   color: #fff;
   border-radius: 12px 12px 12px 4px;
   padding: 10px 14px;
-  line-height: 1.5;
+  line-height: 1.55;
   font-size: 14px;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.16);
 }
 
 .bubble-text {
@@ -323,10 +328,11 @@ onMounted(load)
 
 /* 中部：AI 回复摘要预览（浅白圆角容器，Markdown 渲染后按高度截断） */
 .ai-preview {
-  background: #f8fafc;
+  background: #f8fafd;
+  border: 1px solid #eef2f8;
   border-radius: 10px;
   padding: 12px 14px;
-  color: #6b7280;
+  color: #64748b;
   font-size: 13px;
   line-height: 1.6;
   min-height: 66px;
@@ -343,13 +349,13 @@ onMounted(load)
   right: 0;
   bottom: 0;
   height: 30px;
-  background: linear-gradient(180deg, rgba(248, 250, 252, 0) 0%, #f8fafc 100%);
+  background: linear-gradient(180deg, rgba(248, 250, 253, 0) 0%, #f8fafd 100%);
   pointer-events: none;
 }
 
 .ai-preview .markdown-body :deep(p) {
   margin: 2px 0;
-  color: #6b7280;
+  color: #64748b;
 }
 
 .ai-preview .markdown-body :deep(h1),
@@ -420,10 +426,10 @@ onMounted(load)
 .empty-state {
   text-align: center;
   padding: 60px 20px;
-  color: #909399;
+  color: #94a3b8;
   background: #fff;
-  border-radius: 12px;
-  border: 1px solid #ebeef5;
+  border-radius: 14px;
+  border: 1px solid #e6ecf5;
 }
 
 .empty-state p {
@@ -434,7 +440,7 @@ onMounted(load)
 .pagination {
   display: flex;
   justify-content: center;
-  padding: 16px 0;
+  padding: 20px 0 8px;
 }
 
 /* ===== 对话详情弹窗样式（原实现保留） ===== */
@@ -604,7 +610,7 @@ onMounted(load)
 .empty-inline {
   text-align: center;
   padding: 40px 20px;
-  color: #909399;
+  color: #94a3b8;
   font-size: 14px;
 }
 

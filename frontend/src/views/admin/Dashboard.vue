@@ -116,28 +116,29 @@ onMounted(async () => {
 }
 
 .stat-tile {
-  border: 1px solid #ebeef5;
-  border-top: 4px solid transparent;
-  border-radius: 8px;
-  padding: 16px 12px;
+  border: 1px solid #e6ecf5;
+  border-top: 3px solid transparent;
+  border-radius: 12px;
+  padding: 16px 14px;
   margin-bottom: 16px;
   display: flex;
   align-items: center;
   gap: 14px;
   cursor: pointer;
   background: #fff;
-  transition: all 0.2s;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 18px rgba(15, 23, 42, 0.03);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
 .stat-tile:hover {
   transform: translateY(-2px);
-  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.08);
+  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.1);
 }
 
 .tile-icon {
   width: 52px;
   height: 52px;
-  border-radius: 10px;
+  border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -157,20 +158,24 @@ onMounted(async () => {
 
 .tile-label {
   font-size: 13px;
-  color: #606266;
+  color: #64748b;
   margin-top: 4px;
 }
 
 .section-card {
-  border-radius: 8px;
-  border: 1px solid #ebeef5;
+  border-radius: 14px;
+  border: 1px solid #e6ecf5;
 }
 
 .section-header {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #1f2937;
+  color: #1e293b;
+}
+
+.section-header > .el-icon {
+  color: #2563eb;
 }
 
 .section-header h3 {
@@ -182,24 +187,24 @@ onMounted(async () => {
 .link-card {
   padding: 24px 16px;
   text-align: center;
-  border-radius: 8px;
-  border: 1px solid #ebeef5;
+  border-radius: 12px;
+  border: 1px solid #e6ecf5;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
   margin-bottom: 16px;
   background: #fff;
 }
 
 .link-card:hover {
   transform: translateY(-3px);
-  border-color: #2563eb;
-  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.08);
+  border-color: #bfdbfe;
+  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.09);
 }
 
 .link-icon {
   width: 64px;
   height: 64px;
-  border-radius: 12px;
+  border-radius: 14px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -209,13 +214,13 @@ onMounted(async () => {
 .link-title {
   font-size: 16px;
   font-weight: 600;
-  color: #1f2937;
+  color: #1e293b;
   margin-bottom: 4px;
 }
 
 .link-desc {
   font-size: 13px;
-  color: #909399;
+  color: #64748b;
 }
 
 /* 移动端统计卡片和功能入口间距调整 */

@@ -10,7 +10,7 @@ const GRADIENTS = [
 ]
 
 export function isDefaultCoverUrl(url) {
-  return !url || /\/static\/recipe_covers\/(?:default|recipe_\d+)\.jpg(?:$|\?)/.test(url)
+  return !url || /\/static\/(?:recipe_covers\/(?:default|recipe_\d+)|meal_plan_covers\/(?:default|meal_plan_\d+))\.jpg(?:$|\?)/.test(url)
 }
 
 export function coverPlaceholderStyle(title = '') {

@@ -203,6 +203,7 @@ async function changePwd() {
 <style scoped>
 .profile-page {
   max-width: 1100px;
+  margin: 0 auto;
 }
 
 /* 顶部个性区 */
@@ -210,14 +211,23 @@ async function changePwd() {
   border-radius: 16px;
   overflow: hidden;
   background: #fff;
-  border: 1px solid #ebeef5;
-  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.06);
+  border: 1px solid #e6ecf5;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 10px 28px rgba(15, 23, 42, 0.04);
   margin-bottom: 20px;
 }
 .hero-cover {
-  height: 40px;
-  background: linear-gradient(120deg, #1d4ed8 0%, #3b82f6 45%, #60a5fa 100%);
+  position: relative;
+  height: 44px;
+  background: linear-gradient(115deg, #1e3a8a 0%, #1d4ed8 48%, #3b82f6 100%);
   border-radius: 16px 16px 0 0;
+}
+.hero-cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 18% 120%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 42%),
+    radial-gradient(circle at 82% -40%, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 38%);
+  pointer-events: none;
 }
 .hero-body {
   display: flex;
@@ -230,7 +240,7 @@ async function changePwd() {
   height: 72px !important;
   border: 4px solid #fff;
   background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.16);
   flex-shrink: 0;
 }
 .hero-info {
@@ -243,15 +253,16 @@ async function changePwd() {
 }
 .hero-info h1 {
   margin: 0 0 6px;
-  font-size: 22px;
-  color: #111827;
+  font-size: 23px;
+  color: #1e293b;
   font-weight: 700;
+  letter-spacing: 0.2px;
 }
 .hero-sub {
   display: flex;
   align-items: center;
   gap: 10px;
-  color: #6b7280;
+  color: #64748b;
   font-size: 13px;
   flex-wrap: wrap;
 }
@@ -273,16 +284,16 @@ async function changePwd() {
   align-items: center;
   gap: 14px;
   background: #fff;
-  border: 1px solid #ebeef5;
+  border: 1px solid #e6ecf5;
   border-radius: 14px;
   padding: 16px 18px;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 .entry-card:hover {
   transform: translateY(-3px);
-  box-shadow: 0 8px 22px rgba(37, 99, 235, 0.10);
-  border-color: #bfdbfe;
+  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.1);
+  border-color: #c7d9f5;
 }
 .entry-icon {
   width: 46px;
@@ -300,27 +311,35 @@ async function changePwd() {
 .entry-name {
   font-size: 15px;
   font-weight: 600;
-  color: #1f2937;
+  color: #1e293b;
 }
 .entry-desc {
   font-size: 12px;
-  color: #909399;
+  color: #94a3b8;
   margin-top: 2px;
 }
 .entry-arrow {
-  color: #c0c4cc;
+  color: #b6c2d4;
+  transition: color 0.2s ease, transform 0.2s ease;
+}
+.entry-card:hover .entry-arrow {
+  color: #2563eb;
+  transform: translateX(2px);
 }
 
 /* 账号设置 */
 .settings-card {
-  border-radius: 14px;
-  border: 1px solid #ebeef5;
+  border-radius: 16px;
+  border: 1px solid #e6ecf5;
 }
 .section-header {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #1f2937;
+  color: #1e293b;
+}
+.section-header > .el-icon {
+  color: #2563eb;
 }
 .section-header h3 {
   font-size: 16px;
@@ -330,10 +349,10 @@ async function changePwd() {
 .block-title {
   font-size: 13px;
   font-weight: 600;
-  color: #6b7280;
+  color: #64748b;
   margin-bottom: 12px;
   padding-bottom: 8px;
-  border-bottom: 1px dashed #ebeef5;
+  border-bottom: 1px dashed #eef2f8;
 }
 .avatar-row {
   display: flex;

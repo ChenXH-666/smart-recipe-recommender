@@ -205,22 +205,24 @@ onMounted(() => {
 
 .filters-card {
   margin-bottom: 16px;
-  border-radius: 8px;
-  border: 1px solid #ebeef5;
+  border-radius: 14px;
+  border: 1px solid #e6ecf5;
 }
 
 .filters-header {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
+  gap: 16px;
   margin-bottom: 16px;
 }
 
 .filters-header h2 {
   margin: 0;
-  font-size: 20px;
-  color: #1f2937;
-  font-weight: 600;
+  font-size: 22px;
+  color: #1e293b;
+  font-weight: 700;
+  letter-spacing: 0.2px;
 }
 
 .filters-row {
@@ -228,23 +230,28 @@ onMounted(() => {
   gap: 12px;
   flex-wrap: wrap;
   align-items: center;
+  padding: 12px 14px;
+  background: #f8fafd;
+  border: 1px solid #eef2f8;
+  border-radius: 10px;
 }
 
 .results-info {
   margin-bottom: 12px;
-  font-size: 14px;
-  color: #606266;
+  font-size: 13px;
+  color: #64748b;
 }
 
 .results-info strong {
   color: #2563eb;
   font-size: 16px;
+  font-weight: 700;
 }
 
 .recipe-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 16px;
+  gap: 18px;
   margin-bottom: 24px;
   min-height: 300px;
 }
@@ -253,7 +260,10 @@ onMounted(() => {
   grid-column: 1 / -1;
   text-align: center;
   padding: 60px 20px;
-  color: #909399;
+  color: #94a3b8;
+  background: #ffffff;
+  border: 1px solid #e6ecf5;
+  border-radius: 14px;
 }
 
 .empty-state p {
@@ -264,7 +274,7 @@ onMounted(() => {
 .pagination {
   display: flex;
   justify-content: center;
-  padding: 16px 0;
+  padding: 20px 0 8px;
 }
 
 /* 移动端：筛选区纵向堆叠占满整行 */

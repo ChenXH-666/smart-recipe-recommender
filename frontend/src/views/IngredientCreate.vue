@@ -136,12 +136,13 @@ function goBack() {
 <style scoped>
 .ingredient-create-page {
   max-width: 860px;
+  margin: 0 auto;
 }
 
 .header-card {
   margin-bottom: 16px;
-  border-radius: 8px;
-  border: 1px solid #ebeef5;
+  border-radius: 14px;
+  border: 1px solid #e6ecf5;
 }
 
 .page-header {
@@ -154,26 +155,31 @@ function goBack() {
 .page-header h1 {
   margin: 0 0 4px;
   font-size: 22px;
-  color: #1f2937;
+  color: #1e293b;
   font-weight: 700;
+  letter-spacing: 0.2px;
 }
 
 .page-header .subtitle {
   margin: 0;
-  color: #909399;
+  color: #64748b;
   font-size: 13px;
 }
 
 .form-card {
-  border-radius: 8px;
-  border: 1px solid #ebeef5;
+  border-radius: 14px;
+  border: 1px solid #e6ecf5;
 }
 
 .section-header {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #1f2937;
+  color: #1e293b;
+}
+
+.section-header > .el-icon {
+  color: #2563eb;
 }
 
 .section-header h3 {

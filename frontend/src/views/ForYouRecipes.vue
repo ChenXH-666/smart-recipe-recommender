@@ -47,23 +47,28 @@ onMounted(load)
 .page-head h2 {
   margin: 0;
   font-size: 22px;
-  color: #1f2937;
+  color: #1e293b;
+  font-weight: 700;
+  letter-spacing: 0.2px;
 }
 .page-head p {
   margin: 4px 0 0;
   font-size: 13px;
-  color: #909399;
+  color: #64748b;
 }
 .recipe-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 16px;
+  gap: 18px;
   min-height: 300px;
 }
 .empty-state {
   grid-column: 1 / -1;
   text-align: center;
   padding: 60px 20px;
-  color: #909399;
+  color: #94a3b8;
+  background: #ffffff;
+  border: 1px solid #e6ecf5;
+  border-radius: 14px;
 }
 </style>

@@ -254,7 +254,8 @@ def list_hot_recipes(
     db: Session = Depends(get_db),
 ):
     """本周热门菜谱 —— 基于 UserBrowseHistory 统计本周（近7天）浏览次数，
-    按本周浏览次数降序返回。若本周无浏览记录则回退到总 view_count 排序。
+    按本周浏览次数降序返回；不足 page_size 时用总 view_count 排序补齐，
+    避免仅因本周有少量浏览记录就只返回一条。
 
     返回的 total 字段为数据库中已通过审核且未删除的菜谱总数，用于首页统计展示。"""
     week_ago = datetime.now() - timedelta(days=7)
@@ -279,27 +280,17 @@ def list_hot_recipes(
         .subquery()
     )
 
-    # 先尝试本周有浏览记录的菜谱
+    # 本周有浏览记录的菜谱排前面，其余按总浏览量补齐到 page_size
+    weekly_views = func.coalesce(weekly_counts.c.weekly_views, 0)
     recipes = (
         db.query(Recipe)
-        .join(weekly_counts, Recipe.id == weekly_counts.c.recipe_id)
+        .outerjoin(weekly_counts, Recipe.id == weekly_counts.c.recipe_id)
         .filter(Recipe.is_deleted == 0, Recipe.status == "approved")
         .options(joinedload(Recipe.tags).joinedload(RecipeTag.tag))
-        .order_by(desc(weekly_counts.c.weekly_views))
+        .order_by(desc(weekly_views), desc(Recipe.view_count), desc(Recipe.id))
         .limit(page_size)
         .all()
     )
-
-    # 回退：本周无浏览记录时按总 view_count 排序
-    if not recipes:
-        recipes = (
-            db.query(Recipe)
-            .filter(Recipe.is_deleted == 0, Recipe.status == "approved")
-            .options(joinedload(Recipe.tags).joinedload(RecipeTag.tag))
-            .order_by(Recipe.view_count.desc())
-            .limit(page_size)
-            .all()
-        )
 
     items = [_enrich_recipe_list_item(r) for r in recipes]
     return PaginatedResponse(total=total_recipes, page=1, page_size=page_size, items=items)

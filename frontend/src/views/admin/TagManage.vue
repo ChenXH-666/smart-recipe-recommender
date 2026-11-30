@@ -200,11 +200,12 @@ onMounted(load)
 <style scoped>
 .admin-tags {
   max-width: 1100px;
+  margin: 0 auto;
 }
 
 .section-card {
-  border-radius: 8px;
-  border: 1px solid #ebeef5;
+  border-radius: 14px;
+  border: 1px solid #e6ecf5;
   margin-bottom: 16px;
 }
 
@@ -219,7 +220,11 @@ onMounted(load)
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #1f2937;
+  color: #1e293b;
+}
+
+.section-header > .el-icon {
+  color: #2563eb;
 }
 
 .section-header h3 {
@@ -236,7 +241,7 @@ onMounted(load)
 }
 
 .type-text {
-  color: #606266;
+  color: #64748b;
 }
 
 .pagination-wrap {

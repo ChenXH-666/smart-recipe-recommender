@@ -124,14 +124,17 @@ onMounted(load)
   margin: 0 auto;
 }
 .sec {
-  border-radius: 8px;
-  border: 1px solid #ebeef5;
+  border-radius: 14px;
+  border: 1px solid #e6ecf5;
 }
 .section-header {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #1f2937;
+  color: #1e293b;
+}
+.section-header > .el-icon {
+  color: #2563eb;
 }
 .section-header h3 {
   font-size: 16px;
@@ -142,7 +145,7 @@ onMounted(load)
   margin-left: auto;
   font-size: 12px;
   font-weight: 400;
-  color: #909399;
+  color: #94a3b8;
 }
 .tag-group .el-checkbox {
   margin-right: 0;

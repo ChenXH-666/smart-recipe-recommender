@@ -29,12 +29,20 @@
         class="plan-card"
         @click="$router.push(`/meal-plans/${plan.id}`)"
       >
-        <!-- 有封面图的套餐直接渲染图片，提升广场吸引力；无图/加载失败回退到图标占位 -->
-        <div v-if="plan.cover_image_url" class="card-cover">
-          <img :src="plan.cover_image_url" :alt="plan.title" loading="lazy" :onerror="fallbackImg" />
-        </div>
-        <div v-else class="card-icon">
-          <el-icon :size="28"><Menu /></el-icon>
+        <!-- 有真实封面时渲染图片；默认生成封面/无图/加载失败统一按菜名生成渐变占位 -->
+        <div
+          class="card-cover"
+          :class="{ 'default-cover': !hasRealCover(plan) }"
+          :style="hasRealCover(plan) ? undefined : coverPlaceholderStyle(plan.title)"
+        >
+          <img
+            v-if="hasRealCover(plan)"
+            :src="plan.cover_image_url"
+            :alt="plan.title"
+            loading="lazy"
+            @error="onCoverError(plan)"
+          />
+          <span v-else class="card-cover-title">{{ plan.title }}</span>
         </div>
         <div class="card-body">
           <h3 class="card-title">{{ plan.title }}</h3>
@@ -75,6 +83,7 @@
 import { ref, onMounted } from 'vue'
 import { useUserStore } from '../stores/user'
 import { mealPlans } from '../api'
+import { coverPlaceholderStyle, isDefaultCoverUrl } from '../utils/coverPlaceholder'
 
 const userStore = useUserStore()
 
@@ -83,8 +92,17 @@ const total = ref(0)
 const page = ref(1)
 const pageSize = 12
 const loading = ref(false)
-// 封面图加载失败时的灰色占位图（与「我的菜谱」卡片一致的兜底策略）
-const fallbackImg = "this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 fill=%22%23f3f4f6%22/></svg>'"
+const failedCoverIds = ref(new Set())
+
+function hasRealCover(plan) {
+  return !!plan.cover_image_url
+    && !isDefaultCoverUrl(plan.cover_image_url)
+    && !failedCoverIds.value.has(plan.id)
+}
+
+function onCoverError(plan) {
+  failedCoverIds.value = new Set(failedCoverIds.value).add(plan.id)
+}
 
 async function load() {
   loading.value = true
@@ -108,8 +126,8 @@ onMounted(load)
 
 .header-card {
   margin-bottom: 16px;
-  border-radius: 8px;
-  border: 1px solid #ebeef5;
+  border-radius: 14px;
+  border: 1px solid #e6ecf5;
 }
 
 .page-header {
@@ -122,53 +140,58 @@ onMounted(load)
 .header-info h1 {
   margin: 0 0 4px;
   font-size: 22px;
-  color: #1f2937;
+  color: #1e293b;
   font-weight: 700;
+  letter-spacing: 0.2px;
 }
 
 .header-info .subtitle {
   margin: 0;
-  color: #909399;
+  color: #64748b;
   font-size: 13px;
 }
 
 .results-info {
   margin-bottom: 12px;
-  font-size: 14px;
-  color: #606266;
+  font-size: 13px;
+  color: #64748b;
 }
 
 .results-info strong {
   color: #2563eb;
   font-size: 16px;
+  font-weight: 700;
 }
 
 .plan-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 16px;
+  gap: 18px;
   margin-bottom: 24px;
 }
 
 .plan-card {
   cursor: pointer;
-  transition: all 0.2s;
-  border-radius: 8px;
-  border: 1px solid #ebeef5;
+  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+  border-radius: 14px;
+  border: 1px solid #e6ecf5;
   overflow: hidden;
 }
 
 .plan-card:hover {
   transform: translateY(-3px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
-  border-color: #bfdbfe;
+  box-shadow: 0 14px 32px rgba(37, 99, 235, 0.12);
+  border-color: #c7d9f5;
 }
 
 .card-cover {
   width: 100%;
   height: 150px;
   overflow: hidden;
-  background: #f3f4f6;
+  background: #eef2f8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .card-cover img {
@@ -179,28 +202,36 @@ onMounted(load)
   transition: transform 0.3s;
 }
 
+.card-cover.default-cover {
+  padding: 0 24px;
+  box-sizing: border-box;
+}
+
+.card-cover-title {
+  color: #fff;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 .plan-card:hover .card-cover img {
   transform: scale(1.05);
 }
 
-.card-icon {
-  width: 100%;
-  height: 150px;
-  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
-  color: #2563eb;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
 .card-body {
-  padding: 14px 16px 16px;
+  padding: 16px 18px 14px;
 }
 
 .card-title {
   font-size: 16px;
   font-weight: 600;
-  color: #1f2937;
+  color: #1e293b;
   margin: 0 0 6px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -209,18 +240,18 @@ onMounted(load)
 
 .card-desc {
   font-size: 13px;
-  color: #606266;
+  color: #64748b;
   margin: 0 0 12px;
-  line-height: 1.5;
+  line-height: 1.55;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  min-height: 39px;
+  min-height: 40px;
 }
 
 .card-desc-placeholder {
-  color: #c0c4cc;
+  color: #b6c2d4;
 }
 
 .card-meta {
@@ -228,9 +259,9 @@ onMounted(load)
   justify-content: space-between;
   align-items: center;
   font-size: 12px;
-  color: #909399;
+  color: #64748b;
   padding-top: 10px;
-  border-top: 1px dashed #ebeef5;
+  border-top: 1px dashed #eef2f7;
 }
 
 .meta-item {
@@ -243,7 +274,10 @@ onMounted(load)
   grid-column: 1 / -1;
   text-align: center;
   padding: 60px 20px;
-  color: #909399;
+  color: #94a3b8;
+  background: #ffffff;
+  border: 1px solid #e6ecf5;
+  border-radius: 14px;
 }
 
 .empty-state p {
@@ -254,7 +288,7 @@ onMounted(load)
 .pagination {
   display: flex;
   justify-content: center;
-  padding: 16px 0;
+  padding: 20px 0 8px;
 }
 
 @media (max-width: 767px) {

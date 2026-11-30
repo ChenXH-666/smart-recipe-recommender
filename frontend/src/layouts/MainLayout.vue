@@ -285,16 +285,17 @@ function handleCommand(cmd) {
 <style scoped>
 .main-layout {
   min-height: 100vh;
-  background: #f0f2f5;
+  background: transparent;
 }
 
 .layout-header {
   height: 60px;
-  background: linear-gradient(90deg, #1e3a8a 0%, #2563eb 100%);
+  background: linear-gradient(92deg, #1e3a8a 0%, #1e40af 52%, #2563eb 100%);
   display: flex;
   align-items: center;
   padding: 0 24px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset,
+    0 6px 20px rgba(15, 23, 42, 0.12);
   position: sticky;
   top: 0;
   z-index: 100;
@@ -314,8 +315,9 @@ function handleCommand(cmd) {
   font-size: 18px;
   font-weight: 700;
   color: #fff;
-  letter-spacing: 1px;
+  letter-spacing: 0.5px;
   white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(15, 23, 42, 0.18);
 }
 
 .header-center {
@@ -333,17 +335,23 @@ function handleCommand(cmd) {
   height: 60px;
   line-height: 60px;
   font-size: 15px;
-  margin: 0 8px;
+  margin: 0 6px;
+  padding: 0 16px;
+  color: rgba(255, 255, 255, 0.86);
+  border-radius: 8px 8px 0 0;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 .header-menu :deep(.el-menu-item:hover) {
-  background: rgba(255, 255, 255, 0.12) !important;
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: #ffffff;
 }
 
 .header-menu :deep(.el-menu-item.is-active) {
-  background: rgba(255, 255, 255, 0.2) !important;
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #ffffff;
   font-weight: 600;
-  border-bottom: 3px solid #fcd34d !important;
+  border-bottom: 2px solid #bfdbfe !important;
 }
 
 .header-right {
@@ -353,14 +361,22 @@ function handleCommand(cmd) {
 }
 
 .header-right :deep(.el-button) {
-  border-color: rgba(255, 255, 255, 0.6);
+  border-color: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.08);
   color: #fff;
+  border-radius: 8px;
+  box-shadow: none;
 }
 
 .header-right :deep(.el-button:hover) {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.18);
   color: #fff;
-  border-color: #fff;
+  border-color: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.16);
+}
+
+.header-right :deep(.el-button + .el-button) {
+  margin-left: 8px;
 }
 
 .user-info {
@@ -369,13 +385,18 @@ function handleCommand(cmd) {
   gap: 8px;
   color: #fff;
   cursor: pointer;
-  padding: 6px 12px;
-  border-radius: 4px;
-  transition: background 0.2s;
+  padding: 5px 10px 5px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  transition: background-color 0.2s ease;
 }
 
 .user-info:hover {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.user-info :deep(.el-avatar) {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.45);
 }
 
 .user-name {
@@ -390,15 +411,45 @@ function handleCommand(cmd) {
 .layout-main {
   max-width: 1400px;
   margin: 0 auto;
-  padding: 20px 24px;
+  padding: 22px 24px 48px;
 }
 
 .breadcrumb-bar {
-  background: #fff;
-  padding: 12px 20px;
-  border-radius: 4px;
+  background: #ffffff;
+  padding: 10px 16px;
+  border-radius: 10px;
   margin-bottom: 16px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  border: 1px solid #e9eff8;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.025);
+}
+
+.breadcrumb-bar :deep(.el-breadcrumb) {
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.breadcrumb-bar :deep(.el-breadcrumb__inner) {
+  color: #64748b;
+  font-weight: 400;
+}
+
+.breadcrumb-bar :deep(.el-breadcrumb__inner.is-link) {
+  color: #64748b;
+  font-weight: 500;
+}
+
+.breadcrumb-bar :deep(.el-breadcrumb__inner.is-link:hover) {
+  color: #2563eb;
+}
+
+.breadcrumb-bar :deep(.el-breadcrumb__item:last-child .el-breadcrumb__inner) {
+  color: #334155;
+  font-weight: 500;
+}
+
+.breadcrumb-bar :deep(.el-breadcrumb__separator) {
+  color: #cbd5e1;
+  margin: 0 8px;
 }
 
 .page-content {
@@ -420,39 +471,47 @@ function handleCommand(cmd) {
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  background: #ffffff;
+  background: rgba(255, 255, 255, 0.96);
   color: #2563eb;
-  border: 2px solid #2563eb;
+  border: 1.5px solid #c7d9f5;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   position: relative;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
-  transition: all 0.25s;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.14);
+  transition: transform 0.25s ease, background-color 0.25s ease,
+    box-shadow 0.25s ease, border-color 0.25s ease;
 }
 .cart-float:hover {
   transform: translateY(-2px);
   background: #eff6ff;
+  border-color: #93c5fd;
+  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.22);
 }
 .todo-float {
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  background: #ffffff;
-  color: #f59e0b;
-  border: 2px solid #f59e0b;
+  background: rgba(255, 255, 255, 0.96);
+  color: #d97706;
+  border: 1.5px solid #fde7be;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   position: relative;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
-  transition: all 0.25s;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 18px rgba(245, 158, 11, 0.14);
+  transition: transform 0.25s ease, background-color 0.25s ease,
+    box-shadow 0.25s ease, border-color 0.25s ease;
 }
 .todo-float:hover {
   transform: translateY(-2px);
-  background: #fff7e6;
+  background: #fffbeb;
+  border-color: #fcd34d;
+  box-shadow: 0 10px 24px rgba(245, 158, 11, 0.2);
 }
 .cart-badge {
   position: absolute;
@@ -470,15 +529,17 @@ function handleCommand(cmd) {
 }
 
 .cart-empty {
-  color: #909399;
+  color: #94a3b8;
   text-align: center;
   margin: 0;
+  padding: 12px 0;
+  line-height: 1.7;
 }
 .cart-actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 12px;
+  margin-top: 14px;
 }
 .cart-list {
   display: flex;
@@ -493,12 +554,13 @@ function handleCommand(cmd) {
   justify-content: space-between;
   gap: 12px;
   padding: 10px 12px;
-  border: 1px solid #eef2f7;
-  border-radius: 6px;
+  border: 1px solid #e8eef7;
+  border-radius: 8px;
+  background: #fbfcfe;
 }
 .cart-title {
   font-weight: 500;
-  color: #1f2937;
+  color: #1e293b;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -508,20 +570,21 @@ function handleCommand(cmd) {
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #2563eb 0%, #1e40af 100%);
+  background: linear-gradient(140deg, #3b82f6 0%, #2563eb 45%, #1d4ed8 100%);
   color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.4);
-  transition: all 0.25s;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 8px 22px rgba(37, 99, 235, 0.34);
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
   z-index: 50;
 }
 
 .ai-float:hover {
-  transform: translateY(-3px) scale(1.05);
-  box-shadow: 0 8px 24px rgba(37, 99, 235, 0.5);
+  transform: translateY(-3px);
+  box-shadow: 0 12px 30px rgba(37, 99, 235, 0.44);
 }
 
 .fade-enter-active,
@@ -591,13 +654,21 @@ function handleCommand(cmd) {
 
   .layout-main {
     padding: 12px;
+    padding-bottom: 28px;
+  }
+
+  .breadcrumb-bar {
+    padding: 9px 12px;
+    margin-bottom: 12px;
   }
 
   .float-stack {
     right: 16px;
     bottom: 24px;
+    gap: 10px;
   }
   .cart-float,
+  .todo-float,
   .ai-float {
     width: 48px;
     height: 48px;

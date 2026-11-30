@@ -122,19 +122,19 @@ const placeholderStyle = computed(() => coverPlaceholderStyle(props.recipe.title
 
 <style scoped>
 .recipe-card {
-  background: #fff;
-  border-radius: 8px;
+  background: #ffffff;
+  border-radius: 12px;
   overflow: hidden;
   cursor: pointer;
-  transition: all 0.2s;
-  border: 1px solid #ebeef5;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+  border: 1px solid #e6ecf5;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 18px rgba(15, 23, 42, 0.04);
 }
 
 .recipe-card:hover {
   transform: translateY(-4px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
-  border-color: #dcdfe6;
+  box-shadow: 0 14px 32px rgba(37, 99, 235, 0.12);
+  border-color: #c7d9f5;
 }
 
 .card-image {
@@ -142,37 +142,39 @@ const placeholderStyle = computed(() => coverPlaceholderStyle(props.recipe.title
   width: 100%;
   height: 180px;
   overflow: hidden;
-  background: #f5f7fa;
+  background: #eef2f8;
 }
 
 .card-image img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 0.3s;
+  transition: transform 0.35s ease;
 }
 
 .todo-btn,
 .cart-btn {
   position: absolute;
-  top: 8px;
+  top: 9px;
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.92);
-  color: #6b7280;
+  background: rgba(255, 255, 255, 0.95);
+  color: #64748b;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
-  transition: all 0.2s;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
+  transition: background-color 0.2s ease, color 0.2s ease,
+    box-shadow 0.2s ease, transform 0.2s ease;
   /* 确保不被图片/占位图等盖住，且只响应按钮自身点击 */
   z-index: 5;
   pointer-events: auto;
   /* 移动端触控目标足够大，便于手指点中 */
-  border: 2px solid transparent;
+  border: 1px solid rgba(226, 232, 240, 0.9);
   background-clip: padding-box;
+  backdrop-filter: blur(4px);
 }
 .todo-btn { right: 52px; }
 .cart-btn { right: 8px; }
@@ -214,10 +216,12 @@ const placeholderStyle = computed(() => coverPlaceholderStyle(props.recipe.title
   top: 12px;
   left: 12px;
   padding: 4px 10px;
-  border-radius: 4px;
+  border-radius: 999px;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   color: #fff;
+  letter-spacing: 0.2px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
 }
 
 .diff-easy { background: #67c23a; }
@@ -225,13 +229,13 @@ const placeholderStyle = computed(() => coverPlaceholderStyle(props.recipe.title
 .diff-hard { background: #f56c6c; }
 
 .card-body {
-  padding: 14px 16px 16px;
+  padding: 16px 16px 14px;
 }
 
 .card-title {
   font-size: 16px;
   font-weight: 600;
-  color: #1f2937;
+  color: #1e293b;
   margin: 0 0 6px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -240,9 +244,9 @@ const placeholderStyle = computed(() => coverPlaceholderStyle(props.recipe.title
 
 .card-desc {
   font-size: 13px;
-  color: #909399;
+  color: #64748b;
   margin: 0 0 10px;
-  line-height: 1.5;
+  line-height: 1.55;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -259,10 +263,10 @@ const placeholderStyle = computed(() => coverPlaceholderStyle(props.recipe.title
   display: flex;
   gap: 12px;
   font-size: 12px;
-  color: #909399;
+  color: #64748b;
   align-items: center;
-  padding-top: 8px;
-  border-top: 1px dashed #ebeef5;
+  padding-top: 10px;
+  border-top: 1px dashed #eef2f7;
 }
 
 .card-meta span {

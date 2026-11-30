@@ -297,12 +297,13 @@ async function submitNote() {
 <style scoped>
 .cooking-notes {
   max-width: 900px;
+  margin: 0 auto;
 }
 
 .header-card {
   margin-bottom: 16px;
-  border-radius: 8px;
-  border: 1px solid #ebeef5;
+  border-radius: 14px;
+  border: 1px solid #e6ecf5;
 }
 
 .page-header {
@@ -315,13 +316,14 @@ async function submitNote() {
 .header-info h1 {
   margin: 0 0 4px;
   font-size: 22px;
-  color: #1f2937;
+  color: #1e293b;
   font-weight: 700;
+  letter-spacing: 0.2px;
 }
 
 .header-info .subtitle {
   margin: 0;
-  color: #909399;
+  color: #64748b;
   font-size: 13px;
 }
 
@@ -333,14 +335,14 @@ async function submitNote() {
 }
 
 .note-card {
-  border-radius: 8px;
-  border: 1px solid #ebeef5;
-  transition: all 0.2s;
+  border-radius: 14px;
+  border: 1px solid #e6ecf5;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .note-card:hover {
-  border-color: #bfdbfe;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.06);
+  border-color: #c7d9f5;
+  box-shadow: 0 10px 26px rgba(37, 99, 235, 0.08);
 }
 
 .note-header {
@@ -359,28 +361,34 @@ async function submitNote() {
 
 .note-user strong {
   font-size: 14px;
-  color: #1f2937;
-  font-weight: 500;
+  color: #1e293b;
+  font-weight: 600;
 }
 
 .note-time {
   font-size: 12px;
-  color: #909399;
+  color: #94a3b8;
 }
 
 .note-title {
-  font-size: 17px;
+  font-size: 18px;
   margin: 0 0 10px;
   font-weight: 600;
+  line-height: 1.45;
 }
 
 .title-link {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #1f2937;
+  color: #1e293b;
   text-decoration: none;
   transition: color 0.2s;
+}
+
+.title-link .el-icon {
+  color: #2563eb;
+  flex-shrink: 0;
 }
 
 .title-link:hover {
@@ -388,8 +396,8 @@ async function submitNote() {
 }
 
 .note-content {
-  color: #4b5563;
-  line-height: 1.7;
+  color: #334155;
+  line-height: 1.75;
   font-size: 14px;
   cursor: pointer;
   user-select: text;
@@ -403,7 +411,7 @@ async function submitNote() {
    相较于 -webkit-line-clamp，此方式能让 scrollHeight 正确反映内容高度，
    从而在运行时准确判断是否存在真实溢出（决定是否显示"展开全文"）。 */
 .note-collapsed {
-  max-height: 5.1em;  /* 3 行 × 行高 1.7 */
+  max-height: 5.25em;  /* 3 行 × 行高 1.75 */
   overflow: hidden;
 }
 
@@ -413,9 +421,9 @@ async function submitNote() {
   justify-content: space-between;
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px dashed #ebeef5;
+  border-top: 1px dashed #eef2f7;
   font-size: 12px;
-  color: #909399;
+  color: #94a3b8;
 }
 
 .meta-item {
@@ -443,10 +451,10 @@ async function submitNote() {
 .empty-state {
   text-align: center;
   padding: 60px 20px;
-  color: #909399;
-  background: #fff;
-  border-radius: 8px;
-  border: 1px solid #ebeef5;
+  color: #94a3b8;
+  background: #ffffff;
+  border-radius: 14px;
+  border: 1px solid #e6ecf5;
 }
 
 .empty-state p {
@@ -457,13 +465,13 @@ async function submitNote() {
 .pagination {
   display: flex;
   justify-content: center;
-  padding: 16px 0;
+  padding: 20px 0 8px;
 }
 
 .filter-bar {
   margin-bottom: 16px;
-  border-radius: 8px;
-  border: 1px solid #ebeef5;
+  border-radius: 14px;
+  border: 1px solid #e6ecf5;
 }
 
 .filter-row {

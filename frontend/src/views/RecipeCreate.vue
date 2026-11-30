@@ -370,12 +370,13 @@ onMounted(() => {
 <style scoped>
 .recipe-create-page {
   max-width: 1100px;
+  margin: 0 auto;
 }
 
 .header-card {
   margin-bottom: 16px;
-  border-radius: 8px;
-  border: 1px solid #ebeef5;
+  border-radius: 14px;
+  border: 1px solid #e6ecf5;
 }
 
 .page-header {
@@ -388,13 +389,14 @@ onMounted(() => {
 .header-left h1 {
   margin: 0 0 4px;
   font-size: 22px;
-  color: #1f2937;
+  color: #1e293b;
   font-weight: 700;
+  letter-spacing: 0.2px;
 }
 
 .header-left .subtitle {
   margin: 0;
-  color: #909399;
+  color: #64748b;
   font-size: 13px;
 }
 
@@ -404,22 +406,26 @@ onMounted(() => {
 
 .cover-tip {
   margin-top: 6px;
-  color: #909399;
+  color: #94a3b8;
   font-size: 12px;
-  line-height: 1.4;
+  line-height: 1.5;
 }
 
 .form-card {
   margin-bottom: 16px;
-  border-radius: 8px;
-  border: 1px solid #ebeef5;
+  border-radius: 14px;
+  border: 1px solid #e6ecf5;
 }
 
 .section-header {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #1f2937;
+  color: #1e293b;
+}
+
+.section-header > .el-icon {
+  color: #2563eb;
 }
 
 .section-header h3 {
@@ -432,7 +438,7 @@ onMounted(() => {
 .ingredient-add-tip {
   margin-left: auto;
   font-size: 13px;
-  color: #909399;
+  color: #94a3b8;
 }
 
 .ingredient-add-tip .el-link {
@@ -441,22 +447,22 @@ onMounted(() => {
 }
 
 .dynamic-row {
-  background: #f8fafc;
-  padding: 14px 16px;
-  border-radius: 8px;
+  background: #f8fafd;
+  padding: 16px 18px;
+  border-radius: 10px;
   margin-bottom: 12px;
-  border: 1px solid #ebeef5;
+  border: 1px solid #eef2f8;
 }
 
 .row-label {
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   color: #2563eb;
   margin-bottom: 8px;
 }
 
 .step-row {
-  background: #f8fafc;
+  background: #f8fafd;
 }
 
 .step-header {
@@ -471,8 +477,8 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  font-weight: 500;
-  color: #1f2937;
+  font-weight: 600;
+  color: #1e293b;
 }
 
 .step-num {
@@ -485,19 +491,23 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.22);
 }
 
 .footer-bar {
   display: flex;
   justify-content: flex-end;
   gap: 12px;
-  padding: 16px;
-  background: #fff;
-  border-radius: 8px;
-  border: 1px solid #ebeef5;
+  padding: 16px 18px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+  border-radius: 12px;
+  border: 1px solid #e6ecf5;
   position: sticky;
-  bottom: 0;
-  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.03);
+  bottom: 12px;
+  z-index: 5;
+  box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.05);
 }
 
 /* ===== 移动端适配（≤767px 竖屏浏览） ===== */

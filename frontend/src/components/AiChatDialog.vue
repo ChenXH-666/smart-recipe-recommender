@@ -460,46 +460,48 @@ watch(() => props.visible, (val) => {
 .chat-toolbar {
   display: flex;
   justify-content: flex-end;
-  padding: 8px 16px 0;
+  padding: 10px 18px 0;
   border-bottom: none;
 }
 
 .chat-messages {
   flex: 1;
   overflow-y: auto;
-  padding: 20px 16px;
-  background: #f8fafc;
+  padding: 20px 18px;
+  background: #f6f8fc;
+  border-top: 1px solid #eef2f8;
 }
 
 .chat-empty {
   text-align: center;
   padding: 40px 20px;
-  color: #606266;
+  color: #64748b;
 }
 
 .empty-icon {
   width: 80px;
   height: 80px;
   margin: 0 auto 16px;
-  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  background: linear-gradient(140deg, #3b82f6 0%, #2563eb 50%, #1d4ed8 100%);
   color: #fff;
-  border-radius: 20px;
+  border-radius: 22px;
   display: flex;
   align-items: center;
   justify-content: center;
+  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.28);
 }
 
 .chat-empty h3 {
   margin: 0 0 8px;
   font-size: 18px;
-  color: #1f2937;
+  color: #1e293b;
   font-weight: 600;
 }
 
 .empty-desc {
   margin: 0;
   font-size: 14px;
-  color: #606266;
+  color: #64748b;
 }
 
 .chat-empty ul {
@@ -513,7 +515,7 @@ watch(() => props.visible, (val) => {
 .chat-empty li {
   padding: 4px 0;
   font-size: 13px;
-  color: #606266;
+  color: #64748b;
   padding-left: 20px;
   position: relative;
 }
@@ -539,15 +541,16 @@ watch(() => props.visible, (val) => {
 
 .qt {
   cursor: pointer;
-  transition: all 0.2s;
+  transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
   font-size: 12px;
   padding: 6px 12px;
+  background: #ffffff;
 }
 
 .qt:hover {
-  transform: translateY(-1px);
-  border-color: #2563eb;
+  border-color: #93c5fd;
   color: #2563eb;
+  background: #eff6ff;
 }
 
 .message {
@@ -573,11 +576,11 @@ watch(() => props.visible, (val) => {
 }
 
 .message.user .msg-avatar {
-  background: #2563eb;
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
 }
 
 .message.assistant .msg-avatar {
-  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  background: linear-gradient(135deg, #fbbf24 0%, #d97706 100%);
 }
 
 .msg-bubble {
@@ -586,9 +589,9 @@ watch(() => props.visible, (val) => {
   min-width: 40px;
   padding: 12px 16px;
   border-radius: 14px;
-  line-height: 1.6;
+  line-height: 1.65;
   font-size: 14px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
   word-break: break-word;
 }
 
@@ -620,9 +623,9 @@ watch(() => props.visible, (val) => {
   max-width: 320px;
   background: #fff;
   border: 1px solid #d9e2f0;
-  border-radius: 8px;
-  padding: 8px;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.08);
+  border-radius: 10px;
+  padding: 10px;
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.1);
 }
 .edit-actions {
   display: flex;
@@ -632,16 +635,18 @@ watch(() => props.visible, (val) => {
 }
 
 .message.user .msg-bubble {
-  background: #2563eb;
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
   color: #fff;
   border-bottom-right-radius: 4px;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.2);
 }
 
 .message.assistant .msg-bubble {
   background: #fff;
-  color: #1f2937;
+  color: #1e293b;
   border-bottom-left-radius: 4px;
-  border: 1px solid #ebeef5;
+  border: 1px solid #e6ecf5;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
 }
 
 .msg-bubble p {
@@ -704,12 +709,12 @@ watch(() => props.visible, (val) => {
 
 .markdown-body :deep(strong) {
   font-weight: 600;
-  color: #1f2937;
+  color: #1e293b;
 }
 
 .markdown-body :deep(em) {
   font-style: italic;
-  color: #6b7280;
+  color: #64748b;
 }
 
 .markdown-body :deep(code) {
@@ -738,10 +743,11 @@ watch(() => props.visible, (val) => {
 
 .markdown-body :deep(blockquote) {
   margin: 8px 0;
-  padding: 6px 12px;
+  padding: 8px 12px;
   border-left: 3px solid #2563eb;
-  background: #f8fafc;
-  color: #6b7280;
+  border-radius: 0 8px 8px 0;
+  background: #f8fafd;
+  color: #64748b;
 }
 
 .markdown-body :deep(table) {
@@ -759,7 +765,7 @@ watch(() => props.visible, (val) => {
 }
 
 .markdown-body :deep(th) {
-  background: #f8fafc;
+  background: #f8fafd;
   font-weight: 600;
 }
 
@@ -786,8 +792,8 @@ watch(() => props.visible, (val) => {
 }
 
 .chat-input {
-  padding: 16px;
-  border-top: 1px solid #ebeef5;
+  padding: 16px 18px;
+  border-top: 1px solid #eef2f8;
   background: #fff;
 }
 
