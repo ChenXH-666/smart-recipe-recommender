@@ -10,7 +10,7 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
-from sqlalchemy import update, func
+from sqlalchemy import update, func, select, and_, or_
 from sqlalchemy.exc import IntegrityError
 
 from app.database import get_db
@@ -36,22 +36,37 @@ def _delete_favorite_and_sync_count(db: Session, fav: UserFavorite) -> None:
 
     两个取消收藏接口（按记录 ID / 按业务类型+ID）的公共收尾逻辑：
       - favorite_count 使用原子 UPDATE 并带 > 0 条件，防止并发下减成负数
+      - updated_at 同步写回当前值，收藏数变化不刷新内容更新时间
       - 删除记录并提交事务
     """
     if fav.favorite_type == "recipe":
         db.execute(
             update(Recipe)
             .where(Recipe.id == fav.favorite_id, Recipe.favorite_count > 0)
-            .values(favorite_count=Recipe.favorite_count - 1)
+            .values(
+                favorite_count=Recipe.favorite_count - 1,
+                updated_at=Recipe.updated_at,
+            )
         )
     else:
         db.execute(
             update(MealPlan)
             .where(MealPlan.id == fav.favorite_id, MealPlan.favorite_count > 0)
-            .values(favorite_count=MealPlan.favorite_count - 1)
+            .values(
+                favorite_count=MealPlan.favorite_count - 1,
+                updated_at=MealPlan.updated_at,
+            )
         )
     db.delete(fav)
     db.commit()
+
+
+def _public_target_filters(model):
+    """收藏与手动历史记录、列表统一采用公开可见口径，不继承详情特权。"""
+    filters = (model.is_deleted == 0, model.status == "approved")
+    if model is MealPlan:
+        filters += (MealPlan.is_public == 1,)
+    return filters
 
 
 def _validate_favorite_target(db: Session, favorite_type: str, favorite_id: int) -> None:
@@ -60,21 +75,19 @@ def _validate_favorite_target(db: Session, favorite_type: str, favorite_id: int)
 
     规则：
       - recipe 类型：菜谱必须存在、未删除、已审核通过（公开可见才允许收藏）
-      - meal_plan 类型：套餐必须存在、未删除、已审核通过
+      - meal_plan 类型：套餐必须存在、未删除、已审核通过且为公开套餐
     """
     if favorite_type == "recipe":
         obj = db.query(Recipe).filter(
             Recipe.id == favorite_id,
-            Recipe.is_deleted == 0,
-            Recipe.status == "approved",
+            *_public_target_filters(Recipe),
         ).first()
         if not obj:
             raise HTTPException(status_code=400, detail="菜谱不存在或未通过审核")
     elif favorite_type == "meal_plan":
         obj = db.query(MealPlan).filter(
             MealPlan.id == favorite_id,
-            MealPlan.is_deleted == 0,
-            MealPlan.status == "approved",
+            *_public_target_filters(MealPlan),
         ).first()
         if not obj:
             raise HTTPException(status_code=400, detail="套餐不存在或未通过审核")
@@ -199,17 +212,20 @@ def add_favorite(
         db.rollback()
         raise HTTPException(status_code=400, detail="已收藏")
 
-    # 同步 favorite_count +1（原子 UPDATE）
+    # 同步 favorite_count +1（原子 UPDATE）。
+    # updated_at 显式写回当前值：收藏数属于系统指标，不应刷新内容更新时间。
     if favorite_type == "recipe":
         db.execute(
             update(Recipe).where(Recipe.id == favorite_id).values(
-                favorite_count=Recipe.favorite_count + 1
+                favorite_count=Recipe.favorite_count + 1,
+                updated_at=Recipe.updated_at,
             )
         )
     else:
         db.execute(
             update(MealPlan).where(MealPlan.id == favorite_id).values(
-                favorite_count=MealPlan.favorite_count + 1
+                favorite_count=MealPlan.favorite_count + 1,
+                updated_at=MealPlan.updated_at,
             )
         )
     db.commit()
@@ -287,15 +303,19 @@ def get_favorites(
     """
     获取我的收藏列表。
 
-    性能优化：先一次性取出所有收藏记录，再按类型批量查询关联的 recipe/meal_plan，
-    避免逐条查询的 N+1 问题。
+    先按目标公开可见性过滤，再计数、分页，避免隐藏内容占位或泄漏数量。
+    分页后批量查询关联对象，避免 N+1；隐藏收藏保留，仍可通过取消接口删除。
     """
-    query = db.query(UserFavorite).filter_by(
-        user_id=current_user.id,
-        favorite_type=favorite_type,
+    target_model = Recipe if favorite_type == "recipe" else MealPlan
+    query = db.query(UserFavorite).filter(
+        UserFavorite.user_id == current_user.id,
+        UserFavorite.favorite_type == favorite_type,
+        UserFavorite.favorite_id.in_(
+            select(target_model.id).where(*_public_target_filters(target_model))
+        ),
     )
     total = query.count()
-    favs = query.order_by(UserFavorite.created_at.desc()).offset((page - 1) * page_size).limit(page_size).all()
+    favs = query.order_by(UserFavorite.created_at.desc(), UserFavorite.id.desc()).offset((page - 1) * page_size).limit(page_size).all()
 
     items = []
     if favorite_type == "recipe":
@@ -305,7 +325,7 @@ def get_favorites(
         if recipe_ids:
             recipe_list = db.query(Recipe).filter(
                 Recipe.id.in_(recipe_ids),
-                Recipe.is_deleted == 0,
+                *_public_target_filters(Recipe),
             ).all()
             recipes_map = {r.id: r for r in recipe_list}
 
@@ -334,7 +354,7 @@ def get_favorites(
         if plan_ids:
             plan_list = db.query(MealPlan).filter(
                 MealPlan.id.in_(plan_ids),
-                MealPlan.is_deleted == 0,
+                *_public_target_filters(MealPlan),
             ).all()
             plans_map = {p.id: p for p in plan_list}
 
@@ -384,22 +404,20 @@ def record_browse_history(
             detail="recipe_id 和 meal_plan_id 不能同时传",
         )
 
-    # 校验对应对象存在且已公开（与收藏接口口径一致）：
-    # 只对 approved 目标返回 200、否则统一 400——若只查存在性，
+    # 校验对应对象存在且已公开（与收藏接口口径一致，套餐还须 is_public=1）：
+    # 只对公开 approved 且未删除的目标返回 200、否则统一 400——若只查存在性，
     # 遍历 id 即可通过 200/400 差异枚举出未过审内容（存在性预言机）
     if recipe_id is not None:
         obj = db.query(Recipe).filter(
             Recipe.id == recipe_id,
-            Recipe.is_deleted == 0,
-            Recipe.status == "approved",
+            *_public_target_filters(Recipe),
         ).first()
         if not obj:
             raise HTTPException(status_code=400, detail="菜谱不存在或未通过审核")
     else:
         obj = db.query(MealPlan).filter(
             MealPlan.id == meal_plan_id,
-            MealPlan.is_deleted == 0,
-            MealPlan.status == "approved",
+            *_public_target_filters(MealPlan),
         ).first()
         if not obj:
             raise HTTPException(status_code=400, detail="套餐不存在或未通过审核")
@@ -423,25 +441,42 @@ def get_browse_history(
     """
     获取浏览历史。
 
-    性能优化：先收集所有 recipe_id，批量查询关联菜谱，
-    避免在循环中逐条查询的 N+1 问题。
+    与收藏列表一样，先按目标公开可见性过滤，再计数、分页。
+    分页后批量查询菜谱/套餐，避免 N+1；不回显后来转私有、下架或删除的内容。
     """
-    query = db.query(UserBrowseHistory).filter(UserBrowseHistory.user_id == current_user.id)
+    query = db.query(UserBrowseHistory).filter(
+        UserBrowseHistory.user_id == current_user.id,
+        or_(
+            UserBrowseHistory.recipe_id.in_(
+                select(Recipe.id).where(*_public_target_filters(Recipe))
+            ),
+            and_(
+                UserBrowseHistory.recipe_id.is_(None),
+                UserBrowseHistory.meal_plan_id.in_(
+                    select(MealPlan.id).where(*_public_target_filters(MealPlan))
+                ),
+            ),
+        ),
+    )
     total = query.count()
-    histories = query.order_by(UserBrowseHistory.viewed_at.desc()).offset((page - 1) * page_size).limit(page_size).all()
+    histories = query.order_by(UserBrowseHistory.viewed_at.desc(), UserBrowseHistory.id.desc()).offset((page - 1) * page_size).limit(page_size).all()
 
     # 批量获取菜谱
     recipe_ids = [h.recipe_id for h in histories if h.recipe_id]
     recipes_map = {}
     if recipe_ids:
-        recipe_list = db.query(Recipe).filter(Recipe.id.in_(recipe_ids)).all()
+        recipe_list = db.query(Recipe).filter(
+            Recipe.id.in_(recipe_ids), *_public_target_filters(Recipe),
+        ).all()
         recipes_map = {r.id: r for r in recipe_list}
 
     # 批量获取套餐
     plan_ids = [h.meal_plan_id for h in histories if h.meal_plan_id]
     plans_map = {}
     if plan_ids:
-        plan_list = db.query(MealPlan).filter(MealPlan.id.in_(plan_ids)).all()
+        plan_list = db.query(MealPlan).filter(
+            MealPlan.id.in_(plan_ids), *_public_target_filters(MealPlan),
+        ).all()
         plans_map = {p.id: p for p in plan_list}
 
     items = []

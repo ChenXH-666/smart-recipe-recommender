@@ -14,6 +14,7 @@ from datetime import datetime
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm.attributes import flag_modified
 from sqlalchemy import update
 
 from app.database import get_db
@@ -391,6 +392,9 @@ def audit_recipe(
     if not recipe:
         raise HTTPException(status_code=404, detail="菜谱不存在")
 
+    # 原更新时间：审核只改状态，不修改内容，不刷新 updated_at
+    original_updated_at = recipe.updated_at
+
     # reject 必须填写驳回意见
     if data.action == "reject" and not data.comment:
         raise HTTPException(status_code=400, detail="驳回时必须填写驳回意见")
@@ -399,6 +403,8 @@ def audit_recipe(
     recipe.reviewer_id = admin.id
     recipe.review_comment = data.comment
     recipe.reviewed_at = datetime.now()
+    recipe.updated_at = original_updated_at
+    flag_modified(recipe, "updated_at")
     db.commit()
 
     # 审核通过 → 后台同步入向量库；驳回 → 后台移除分块（失败仅记日志，不影响审核结果）
@@ -479,6 +485,9 @@ def audit_meal_plan(
     if not plan:
         raise HTTPException(status_code=404, detail="套餐不存在")
 
+    # 原更新时间：审核只改状态，不修改内容，不刷新 updated_at
+    original_updated_at = plan.updated_at
+
     if data.action == "reject" and not data.comment:
         raise HTTPException(status_code=400, detail="驳回时必须填写驳回意见")
 
@@ -486,6 +495,8 @@ def audit_meal_plan(
     plan.reviewer_id = admin.id
     plan.review_comment = data.comment
     plan.reviewed_at = datetime.now()
+    plan.updated_at = original_updated_at
+    flag_modified(plan, "updated_at")
     db.commit()
 
     return SuccessResponse(message=f"已{'批准' if data.action == 'approve' else '驳回'}")

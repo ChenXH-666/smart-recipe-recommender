@@ -11,7 +11,8 @@ Rerank 精排评测脚本 v6 —— 论文实验：召回模式（向量/混合/
                   hybrid_rw_fix_rq: 混合召回 + 查询改写 + 约束跳过 + 改写式精排（精排查询=改写文本，消融对照）,
                   hybrid_rw_fix_rqm: 混合召回 + 查询改写 + 约束跳过 + 拼接式精排（精排查询=原查询＋改写文本，生产默认全链路）}
       α ∈ {0, 0.3, 0.5, 0.7, 1.0}，α=0 即纯召回排序基线，α=1 即纯精排消融，中间为融合。
-  - 同分复用：每条查询每个召回模式只调 1 次 Rerank API，各 α 在本地重算（控制成本与抖动）；
+  - 同池复用：按实际召回参数缓存有序池与菜谱快照；仅精排查询不同的模式共享召回。
+  - 同分复用：按实际精排查询、有序池及文档快照缓存分数，各 α 在本地重算；
     查询改写同样每条查询只调 1 次 LLM，所有模式共用同一改写结果；
     不同召回模式产出**相同候选池**时复用同一份精排结果（如约束跳过模式与纯向量模式
     在约束查询上池完全一致），避免精排 API 抖动污染对照（同分复用原则的延伸）；
@@ -54,6 +55,9 @@ import math
 import time
 import argparse
 import logging
+import hashlib
+from copy import deepcopy
+from contextlib import ExitStack
 from pathlib import Path
 from datetime import datetime
 
@@ -70,6 +74,7 @@ from app.services.rag_service import (
     _merge_ranked_results,
     _bm25_keyword_search,
     _rerank_pool_scores,
+    _build_rerank_document,
     _fusion_sorted_pool,
     _get_popular_recipe_ids,
     _extract_budget,
@@ -187,20 +192,32 @@ def get_base_pool(query: str, db, hybrid: bool = False, rewritten_query: str = N
 
     返回 (pool, recipes)；pool 为召回原序的菜谱 ID 列表（不被后续排序修改）。
     """
-    results = rag_search(
-        query, top_k=settings.RAG_CHAT_RECALL_K,
-        filter_source_type="recipe", hybrid=hybrid,
-        rewrite=False, rewritten_query=rewritten_query,
-        skip_kw_constraint=skip_kw_constraint,
-    )
+    try:
+        results = rag_search(
+            query, top_k=settings.RAG_CHAT_RECALL_K,
+            filter_source_type="recipe", hybrid=hybrid,
+            rewrite=False, rewritten_query=rewritten_query,
+            skip_kw_constraint=skip_kw_constraint,
+        )
+    except Exception as exc:
+        logger.error("评测召回失败（降级为热门兜底）: %s", type(exc).__name__)
+        results = []
     pool, seen = [], set()
     for r in results:
         rid = r.get("source_id")
         if rid and rid not in seen:
             seen.add(rid)
             pool.append(rid)
-    if not pool:
-        return [], {}
+    # 先过滤残留的隐藏/删除/不存在 ID，不能让它们挤占热门兜底额度。
+    if pool:
+        visible_ids = {
+            rid for (rid,) in db.query(Recipe.id).filter(
+                Recipe.id.in_(pool),
+                Recipe.status == "approved",
+                Recipe.is_deleted == 0,
+            ).all()
+        }
+        pool = [rid for rid in pool if rid in visible_ids]
 
     if len(pool) < settings.RAG_CHAT_MAX_DISHES:
         fill = _get_popular_recipe_ids(
@@ -215,6 +232,8 @@ def get_base_pool(query: str, db, hybrid: bool = False, rewritten_query: str = N
 
     # 与生产一致预加载标签/食材链路，避免精排文档构建时的 N+1 惰性查询
     recipes = _load_recipes(db, pool)
+    # 热门补齐和最终加载之间也可能下架；精排与指标中都不能残留不可见 ID。
+    pool = [rid for rid in pool if rid in recipes]
     return pool, recipes
 
 
@@ -228,7 +247,11 @@ def _load_recipes(db, pool: list) -> dict:
             joinedload(Recipe.tags).joinedload(RecipeTag.tag),
             selectinload(Recipe.ingredients).joinedload(RecipeIngredient.ingredient),
         )
-        .filter(Recipe.id.in_(pool))
+        .filter(
+            Recipe.id.in_(pool),
+            Recipe.status == "approved",
+            Recipe.is_deleted == 0,
+        )
         .all()
     }
 
@@ -244,7 +267,7 @@ def finalize_pool(query: str, pool: list, recipes: dict, scores, alpha: float,
     limit 缺省取生产上限 RAG_CHAT_MAX_DISHES；诊断模式传 len(pool) 可拿未截断全序。
     """
     applied = bool(scores) and alpha > 0
-    p = pool
+    p = list(pool)
     if applied:
         p = _fusion_sorted_pool(p, recipes, scores, alpha=alpha)
 
@@ -554,6 +577,89 @@ def render_detail_table(all_rows: list, keys: list, k: int) -> str:
     return "\n".join(lines)
 
 
+# ------------------------------ 复现信息与输出保护 ------------------------------
+
+# 只输出显式白名单，禁止序列化整个 Settings（包含 Key、数据库口令及服务 URL）。
+SETTINGS_ALLOWLIST = (
+    "EMBEDDING_MODEL", "LLM_PROVIDER", "LLM_MODEL",
+    "LLM_TEMPERATURE", "LLM_MAX_TOKENS",
+    "RAG_CHAT_RECALL_K", "RAG_CHAT_MAX_DISHES",
+    "RAG_CHUNK_SIZE", "RAG_CHUNK_OVERLAP",
+    "RAG_HYBRID_SEARCH", "RAG_HYBRID_RRF_K",
+    "RAG_HYBRID_CONSTRAINT_SKIP_KEYWORD",
+    "RAG_QUERY_REWRITE", "RAG_QUERY_REWRITE_TIMEOUT", "RAG_RERANK_QUERY_REWRITE",
+    "RERANK_ENABLED", "RERANK_MODEL", "RERANK_TIMEOUT",
+    "RERANK_MAX_CANDIDATES", "RERANK_ALPHA",
+)
+SHARED_RECALL_MODES = {"hybrid_rw_fix", "hybrid_rw_fix_rq", "hybrid_rw_fix_rqm"}
+
+
+def _json_hash(value) -> str:
+    raw = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def build_run_metadata(args, cases, modes, alphas) -> dict:
+    code_files = [Path(__file__), project_root / "app/services/rag_service.py",
+                  project_root / "app/config.py", project_root / "app/models/__init__.py"]
+    code_hashes = {
+        path.relative_to(project_root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in code_files
+    }
+    return {
+        "schema_version": 1,
+        "created_at": datetime.now().astimezone().isoformat(),
+        "settings": {name: getattr(settings, name) for name in SETTINGS_ALLOWLIST},
+        "models": {"embedding": settings.EMBEDDING_MODEL, "rerank": settings.RERANK_MODEL,
+                   "rewrite": settings.LLM_MODEL, "rewrite_provider": settings.LLM_PROVIDER},
+        "code_sha256": _json_hash(code_hashes),
+        "code_files_sha256": code_hashes,
+        "cases_file_sha256": hashlib.sha256(Path(args.cases).read_bytes()).hexdigest(),
+        "cases_sha256": _json_hash(cases),
+        "k": args.k, "alphas": alphas, "modes": modes,
+        "mode_config": {mode: deepcopy(MODE_CONFIG[mode]) for mode in modes},
+        "diagnose": args.diagnose,
+    }
+
+
+def _output_paths(prefix: str, diagnose: bool = False):
+    suffix = "diagnose" if diagnose else "results"
+    base = Path(__file__).parent
+    return (base / f"{prefix}_{suffix}.md", base / f"{prefix}_{suffix}.json")
+
+
+def ensure_new_output_prefix(prefix: str) -> None:
+    """在数据库/向量库/LLM 操作前检查整个实验前缀，旧结果绝不覆盖。"""
+    for diagnose in (False, True):
+        for path in _output_paths(prefix, diagnose):
+            if path.exists() or path.is_symlink():
+                raise FileExistsError(f"拒绝覆盖旧实验：{path}；请使用新的 --out-prefix")
+
+
+def _write_outputs(md_path, json_path, text, payload) -> None:
+    # 即使运行途中有人创建同名结果，独占创建仍不会截断旧文件。
+    encoded = json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False)
+    for path in (md_path, json_path):
+        if path.exists() or path.is_symlink():
+            raise FileExistsError(f"拒绝覆盖旧实验：{path}")
+    with ExitStack() as stack:
+        md_file = stack.enter_context(md_path.open("x", encoding="utf-8"))
+        json_file = stack.enter_context(json_path.open("x", encoding="utf-8"))
+        md_file.write(text)
+        json_file.write(encoded)
+
+
+def _candidate_snapshot(pool, recipes) -> list:
+    """记录实际文档与预算成本，支持离线复算并防止同 ID 不同内容误复用。"""
+    return [
+        {"recipe_id": rid, "title": recipes[rid].title,
+         "estimated_cost": (float(recipes[rid].estimated_cost)
+                            if recipes[rid].estimated_cost is not None else None),
+         "document": _build_rerank_document(recipes[rid])}
+        for rid in pool
+    ]
+
+
 # ------------------------------ 主流程 ------------------------------
 
 def dump_titles(db) -> None:
@@ -598,21 +704,36 @@ def main():
                         help="阶段诊断模式：逐条输出相关菜在通道/单查询RRF/双查询融合/池/精排各阶段的"
                              "名次，落盘 {out_prefix}_diagnose.md/.json（不含指标汇总）")
     args = parser.parse_args()
-    alphas = [float(x) for x in args.alphas.split(",") if x.strip() != ""]
-    modes = [m.strip() for m in args.modes.split(",") if m.strip()]
+    try:
+        alphas = list(dict.fromkeys(float(x) for x in args.alphas.split(",") if x.strip()))
+    except ValueError:
+        parser.error("--alphas 必须是逗号分隔的数值")
+    modes = list(dict.fromkeys(m.strip() for m in args.modes.split(",") if m.strip()))
+    if args.k <= 0:
+        parser.error("-k 必须为正整数")
+    if not alphas or any(not math.isfinite(a) or not 0 <= a <= 1 for a in alphas):
+        parser.error("--alphas 必须非空且位于 [0, 1]")
+    if not modes:
+        parser.error("--modes 不能为空")
     for m in modes:
         if m not in MODE_CN:
             parser.error(f"未知召回模式：{m}（可选 vector / hybrid / hybrid_fix / "
                          f"hybrid_rw / hybrid_rw_fix / hybrid_rw_fix_rq / hybrid_rw_fix_rqm）")
+
+    try:
+        ensure_new_output_prefix(args.out_prefix)
+    except FileExistsError as exc:
+        parser.error(str(exc))
+    result_md, result_json = _output_paths(args.out_prefix)
+    if not args.dump_titles:
+        cases = load_cases(Path(args.cases))
+        metadata = build_run_metadata(args, cases, modes, alphas)
 
     db = SessionLocal()
     try:
         if args.dump_titles:
             dump_titles(db)
             return
-
-        result_md = Path(__file__).parent / f"{args.out_prefix}_results.md"
-        result_json = Path(__file__).parent / f"{args.out_prefix}_results.json"
 
         approved = (
             db.query(Recipe)
@@ -622,10 +743,9 @@ def main():
         id2title = {r.id: r.title for r in approved}
         title2id = {r.title: r.id for r in approved}
 
-        cases = load_cases(Path(args.cases))
         k = args.k
         if args.diagnose:
-            run_diagnose(db, args, cases, id2title, title2id, k)
+            run_diagnose(db, args, cases, id2title, title2id, k, metadata=metadata)
             return
         keys = [(m, a) for m in modes for a in alphas]
         print(f"\n评测集：{len(cases)} 条查询 | 截断 K={k} | 召回模式：{modes} | "

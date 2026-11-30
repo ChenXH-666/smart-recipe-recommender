@@ -21,9 +21,10 @@ AI 对话引擎 —— LLM 调用、流式对话、对话记忆管理
 【流式响应设计（Server-Sent Events / SSE）】
   chat_stream() 是一个异步生成器（AsyncGenerator），设计要点：
   1. 使用 llm.astream() 进行流式 LLM 调用，逐 token 返回
-  2. 每个 token 通过 yield 发送给 FastAPI StreamingResponse
-  3. 前端实时渲染打字机效果，提升用户体验
-  4. 流式结束后，将完整对话保存到内存和数据库
+  2. 每个 token 封装为 {"type": "chunk", "text": ...} 事件，经 SSE 发送
+  3. 检索/整理/生成阶段封装为 {"type": "stage", ...} 事件，供前端展示实时进度
+  4. 前端实时渲染打字机效果，提升用户体验
+  5. 流式结束后，将完整对话保存到内存和数据库
 
 【RAG 集成】
   每次对话自动检索相关菜谱/心得作为上下文（可开关 use_rag 参数）。
@@ -205,32 +206,20 @@ def _build_context_from_rag(search_results: List[Dict]) -> str:
     return "\n".join(parts)
 
 
-# 判断用户是否在为"他人"做菜 —— 此时不应硬性按用户本人忌口拦截
-# 启发式匹配，覆盖常见表达；命中说明意图是为别人下厨/请客/招待。
-_FOR_OTHERS_PATTERNS = [
-    "给别人", "给朋友", "为朋友", "给同事", "做给",
-    "给父母", "给爸妈", "给老人", "给长辈",
-    "给小孩", "给孩子", "给小朋友",
-    "给爷爷奶奶", "请客", "招待", "宴请",
-    "客人", "朋友来做", "来家里吃饭", "来家里做客",
-]
-
-
-def _is_cooking_for_others(message: str) -> bool:
-    """粗略判断用户是否在为他人做菜（命中任一模式即视为是）"""
-    m = message or ""
-    return any(p in m for p in _FOR_OTHERS_PATTERNS)
-
-
 async def chat_stream(
     message: str,
     conversation_id: int,
     use_rag: bool = True,
     db=None,
     restriction_set=None,
-) -> AsyncGenerator[str, None]:
+) -> AsyncGenerator[Dict, None]:
     """
     流式 AI 对话 —— 核心异步生成器。
+
+    产出事件：
+      - {"type": "stage", "stage": "retrieve"|"generate", "text": "..."}
+        阶段状态，供前端等待提示，不进入回答正文
+      - {"type": "chunk", "text": "..."} 正文增量
 
     执行流程：
       1. 获取 LLM 实例和对话记忆
@@ -253,19 +242,20 @@ async def chat_stream(
     memory = _get_or_create_memory(conversation_id)
 
     # RAG 检索 —— 召回较多候选，按菜谱去重并剔除用户忌口后，输出紧凑候选池
-    # 若用户在为他人做菜（消息命中"给…/请客/招待"等表达），不硬性拦截其本人忌口
     # ⚠ build_recipe_pool_context 内部含同步 HTTP 调用（查询改写 10s + Embedding 最长 30s +
     #   Rerank 10s），直接在事件循环里执行会阻塞全站所有请求数十秒；用 asyncio.to_thread
     #   放入线程池执行，期间其他用户的请求正常处理。db 会话在工作线程中独占使用
     #   （事件循环线程此期间不触碰该会话），符合 SQLAlchemy 单线程会话约束。
     context = ""
+    if use_rag:
+        # 检索阶段状态先于阻塞的线程池调用产出，前端可立即显示"正在召回…"
+        yield {"type": "stage", "stage": "retrieve", "text": "正在从菜谱库召回相关菜谱…"}
     if use_rag and db is not None:
         context = await asyncio.to_thread(
             build_recipe_pool_context,
             db,
             message,
             restriction_set=restriction_set,
-            relax_restriction=_is_cooking_for_others(message),
         )
     elif use_rag:
         # 兜底：无 db 时退回旧的分块拼接（仅测试/异常场景），同样放入线程池
@@ -296,11 +286,12 @@ async def chat_stream(
 
     # 流式输出
     full_response = ""
+    yield {"type": "stage", "stage": "generate", "text": "正在生成回答…"}
     try:
         async for chunk in llm.astream(messages):
             if chunk.content:
                 full_response += chunk.content
-                yield chunk.content
+                yield {"type": "chunk", "text": chunk.content}
     except Exception as e:
         # 完整异常只写日志；对用户仅返回通用提示，
         # 避免把内部 URL / API Key 片段等信息泄露到前端
@@ -310,7 +301,7 @@ async def chat_stream(
         if full_response.strip():
             memory.chat_memory.add_user_message(message)
             memory.chat_memory.add_ai_message(full_response)
-        yield AI_ERROR_MSG
+        yield {"type": "chunk", "text": AI_ERROR_MSG}
         return
 
     # 保存到 memory（用于后续对话上下文）

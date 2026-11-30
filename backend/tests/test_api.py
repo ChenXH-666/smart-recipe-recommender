@@ -7,7 +7,7 @@
 import pytest
 from sqlalchemy.orm import sessionmaker
 
-from app.models import Ingredient
+from app.models import Ingredient, Recipe
 
 
 def _register(client, username="user1", email="user1@a.com", password="pass1234"):
@@ -26,6 +26,26 @@ def _login(client, username="user1", password="pass1234"):
 
 def _auth_header(token):
     return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture()
+def recipe_status_catalog(client, db):
+    """本人/他人各状态和软删数据，使用真实认证与 SQLite API 会话。"""
+    owner_id = _register(client)["id"]
+    other_id = _register(client, "other", "other@a.com")["id"]
+    headers = _auth_header(_login(client))
+    ids = {}
+    for author_id in (owner_id, other_id):
+        for status in ("approved", "pending", "rejected", "draft"):
+            recipe = Recipe(title=f"{author_id}-{status}", author_id=author_id,
+                            status=status, is_deleted=0)
+            db.add(recipe)
+            db.flush()
+            ids[(author_id, status)] = recipe.id
+            db.add(Recipe(title=f"deleted-{author_id}-{status}", author_id=author_id,
+                          status=status, is_deleted=1))
+    db.commit()
+    return owner_id, other_id, headers, ids
 
 
 class TestAuthApi:
@@ -123,6 +143,68 @@ class TestRecipeApi:
         # 普通用户创建的 pending 菜谱不应出现在公开列表
         r = client.get("/api/recipes", params={"status": "approved"})
         assert all(item["title"] != "红烧肉" for item in r.json()["items"])
+
+    def test_keyword_search_matches_title_only(self, client, db_engine):
+        """关键词搜索仅按标题过滤：描述命中不应返回（TC-REC-003 口径）"""
+        token, rid = self._seed_user_recipe(client, db_engine)
+        # 让该菜谱过审，使其出现在公开列表
+        Session = sessionmaker(bind=db_engine, expire_on_commit=False)
+        s = Session()
+        rec = s.get(Recipe, rid)
+        rec.status = "approved"
+        s.commit()
+        # 标题含"红烧肉" → 命中
+        r = client.get("/api/recipes", params={"keyword": "红烧肉"})
+        assert any(item["title"] == "红烧肉" for item in r.json()["items"])
+        # 仅描述（步骤说明"下锅翻炒"）含该词 → 不命中
+        r = client.get("/api/recipes", params={"keyword": "翻炒"})
+        assert all(item["title"] != "红烧肉" for item in r.json()["items"])
+        s.close()
+
+    @pytest.mark.parametrize("status", [None, "approved", "pending", "rejected", "draft"])
+    def test_mine_all_or_explicit_status_only_returns_own_recipes(
+        self, client, recipe_status_catalog, status,
+    ):
+        owner_id, _, headers, ids = recipe_status_catalog
+        params = {"mine": 1}
+        if status is not None:
+            params["status"] = status
+        response = client.get("/api/recipes", params=params, headers=headers)
+        assert response.status_code == 200, response.text
+        expected = {rid for (author_id, state), rid in ids.items()
+                    if author_id == owner_id and (status is None or state == status)}
+        assert response.json()["total"] == len(expected)
+        assert {item["id"] for item in response.json()["items"]} == expected
+        assert {item["status"] for item in response.json()["items"]} == (
+            {status} if status else {"approved", "pending", "rejected", "draft"}
+        )
+
+    @pytest.mark.parametrize("status", [None, "approved", "pending", "rejected", "draft", "invalid"])
+    def test_public_list_never_exposes_nonapproved_recipes(
+        self, client, recipe_status_catalog, status,
+    ):
+        _, _, headers, ids = recipe_status_catalog
+        params = {} if status is None else {"status": status}
+        for request_headers in ({}, headers):
+            response = client.get("/api/recipes", params=params, headers=request_headers)
+            if status not in (None, "approved"):
+                assert response.status_code == 400
+            else:
+                assert response.status_code == 200
+                assert response.json()["total"] == 2
+                assert {item["id"] for item in response.json()["items"]} == {
+                    rid for (_, state), rid in ids.items() if state == "approved"
+                }
+                assert all(item["status"] == "approved" for item in response.json()["items"])
+
+    def test_mine_requires_login_and_rejects_invalid_status(self, client, recipe_status_catalog):
+        _, _, headers, _ = recipe_status_catalog
+        anonymous = client.get("/api/recipes", params={"mine": 1})
+        assert anonymous.status_code == 200
+        assert anonymous.json()["total"] == 0
+        assert anonymous.json()["items"] == []
+        invalid = client.get("/api/recipes", params={"mine": 1, "status": "invalid"}, headers=headers)
+        assert invalid.status_code == 400
 
     def test_update_other_users_recipe_forbidden(self, client, db_engine):
         token, rid = self._seed_user_recipe(client, db_engine)

@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
+import { getActivePinia } from 'pinia'
 
 const api = axios.create({
   baseURL: '/api',
@@ -28,6 +29,12 @@ api.interceptors.request.use(
 async function clearAuthAndRedirect() {
   localStorage.removeItem('token')
   localStorage.removeItem('user')
+  const pinia = getActivePinia()
+  if (pinia?.state.value.user) {
+    // 延迟导入，避免 user store -> api 的初始化循环。
+    const { useUserStore } = await import('../stores/user')
+    useUserStore(pinia).logout()
+  }
   ElMessage.warning('登录已过期，请重新登录')
   try {
     const routerMod = await import('@/router')

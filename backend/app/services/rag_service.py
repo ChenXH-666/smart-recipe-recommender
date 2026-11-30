@@ -506,9 +506,12 @@ def _build_kw_index(vs) -> Optional[Dict]:
     # 菜名词表：判定查询是否含实体词、校验改写结果是否含库内真实菜名（见 plan_query_rewrite）。
     # 只收录菜谱分块的标题（心得标题如"新手必学的三道家常菜"含泛词，会误判查询"已含实体词"）。
     title_ngrams: set = set()
+    recipe_titles: set = set()
     for idx, doc in enumerate(docs):
         meta = metas[idx] or {}
-        title = str(meta.get("title") or "") if meta.get("source_type") == "recipe" else ""
+        title = str(meta.get("title") or "").strip() if meta.get("source_type") == "recipe" else ""
+        if title:
+            recipe_titles.add(title)
         for n in range(REWRITE_MIN_ENTITY_LEN, _TITLE_NGRAM_MAX + 1):
             if n > len(title):
                 break
@@ -537,6 +540,7 @@ def _build_kw_index(vs) -> Optional[Dict]:
         "docs": docs,
         "metas": metas,
         "title_ngrams": title_ngrams,
+        "recipe_titles": recipe_titles,
     }
 
 
@@ -769,7 +773,7 @@ _REWRITE_MAX_CHARS = 80
 
 # 改写提示词 —— 目标是"检索表达"而非回答：聚焦具体菜名、保留约束、控制长度。
 # 并列菜名过多会分散 embedding/BM25 权重（诊断：4 菜名并列时相关菜在改写路召回仅 21 名，
-# 融合后被挤出候选池）；对照 1~2 与 2~3 两档聚焦程度后采用 1~2（消融见论文 6.4.5 节④）
+# 融合后被挤出候选池）；对照 1~2 与 2~4 两档聚焦程度后采用 1~2（消融见论文 6.4.5 节④）
 _REWRITE_SYSTEM_PROMPT = (
     "你是菜谱检索系统的查询改写助手。用户会给你一句口语化的找菜需求（通常不含具体菜名），"
     "请把它改写为一条以具体菜名为主的检索短语句：聚焦 1~2 个中国家庭常见、菜谱库中很可能"
@@ -862,20 +866,13 @@ def _clean_rewrite_text(text: str) -> str:
 
 
 def _validate_rewrite(rewritten: str, original: str) -> bool:
-    """
-    改写结果校验（防止改写反而伤害检索）：
-      ① 必须含库内真实菜名（≥3 字连续命中）—— 过滤 LLM 幻觉菜名；
-      ② 原查询识别出的预算金额必须原样保留 —— 预算约束不丢失
-         （只校验预算而非所有数字："30分钟""500g"等非约束数字允许改写丢掉）。
-
-    注：硬校验仅覆盖预算金额；人数等其余约束依赖提示词保留、不强制校验——
-    改写若丢弃人数，约束跳过判定（query_has_explicit_constraint）对该改写查询
-    不生效、该路继续双通道（改写含具体菜名时 BM25 为正贡献，无回退证据）。
-    """
-    if _max_title_match_len(rewritten, _get_title_ngrams()) < REWRITE_MIN_ENTITY_LEN:
+    """改写至少包含一个完整库内菜名，并保留可解析且数值相同的预算。"""
+    index = _get_kw_index(get_vectorstore())
+    titles = (index or {}).get("recipe_titles") or set()
+    if not any(title in rewritten for title in titles):
         return False
     budget = _extract_budget(original)
-    if budget is not None and str(budget) not in rewritten:
+    if budget is not None and _extract_budget(rewritten) != budget:
         return False
     return True
 
@@ -1225,26 +1222,24 @@ def _rerank_pool_scores(
         )
         resp.raise_for_status()
         data = resp.json()
+        results = data.get("results") if isinstance(data, dict) else None
+        if not isinstance(results, list) or len(results) != len(candidates):
+            raise ValueError("精排结果数量与候选数量不一致")
+        scores: Dict[int, float] = {}
+        for item in results:
+            if not isinstance(item, dict):
+                raise ValueError("精排结果必须为对象")
+            idx = item.get("index")
+            score = item.get("relevance_score")
+            if type(idx) is not int or not 0 <= idx < len(candidates):
+                raise ValueError("精排索引无效")
+            if candidates[idx] in scores:
+                raise ValueError("精排索引重复")
+            if type(score) not in (int, float) or not math.isfinite(score):
+                raise ValueError("精排分数必须是有限数值")
+            scores[candidates[idx]] = float(score)
     except Exception as e:
         logger.warning(f"Rerank 精排失败，降级为召回排序: {e}")
-        return None
-
-    results = data.get("results") or []
-    if not results:
-        logger.warning("Rerank 返回空结果，降级为召回排序")
-        return None
-
-    scores: Dict[int, float] = {}
-    for item in results:
-        try:
-            idx = int(item["index"])
-            score = float(item["relevance_score"])
-        except (KeyError, TypeError, ValueError):
-            continue
-        if 0 <= idx < len(candidates):
-            scores[candidates[idx]] = score
-
-    if not scores:
         return None
     # 可观测性：日志确认精排生效及重排规模（测试/排障时便于核对）
     logger.info(
@@ -1301,36 +1296,8 @@ def build_recipe_pool_context(
     query: str,
     max_dishes: int = None,
     restriction_set=None,
-    relax_restriction: bool = False,
 ) -> str:
-    """
-    为对话构建高信息密度的菜谱候选池上下文。
-
-    链路（对应优化点）：
-      ⓪ 查询改写：无实体词的口语化需求（"快手家常菜""减脂晚餐"）先经 LLM 补全菜名/
-         食材实体，与原查询双路召回 RRF 融合；未触发/失败自动回退原查询（① 内完成）。
-      ① 召回兜底：向量召回（按菜谱去重）后若为空/过少，用热门菜谱二次补齐，
-         保证任何查询都有库内菜品锚定，杜绝模型靠内部知识编造。
-      ①.5 Rerank 精排：对候选池做交叉编码打分，并经分数融合（α×精排分 +
-         (1-α)×召回位置分）重排，语义相关度高的菜上浮、沾边召回与热门兜底菜
-         沉底；精排失败/超时自动降级为召回原序，主链路不受影响。
-      ② 预算感知：从消息中识别预算，预算内菜品排序靠前（精排激活时组内保持
-         相关度序），并在上下文附预算提示，让模型按真实成本排菜单、报总价。
-      ③ 忌口安全：触忌口/过敏原的菜谱一律硬性剔除；候选全部触忌口时不放宽、
-         不降级为"推荐并备注"，直接返回仅含安全说明的上下文，由模型明确告知
-         没有安全选择——过敏风险不能依赖模型自觉看备注。
-
-    紧凑格式（标题/成本/食材/标签/短简介）使同等 token 承载更多真实菜谱，
-    并避免粘贴冗长步骤。
-
-    忌口策略（restriction_set 若非空）：
-      - relax_restriction=False（默认，用户为自己做菜）：
-        * 硬性剔除触忌口的菜谱；候选全部触忌口时【不放宽】——过敏原/忌口涉及
-          人身安全，"推荐后再让模型备注"依赖模型自觉，不构成安全兜底。
-          此时返回仅含安全说明的上下文，要求模型明确告知没有安全选择。
-      - relax_restriction=True（用户在为他人做菜）：
-        * 不硬性拦截，仅把用户忌口作为参考信息给模型，以对方要求为准。
-    """
+    """构建经可见性、忌口和预算处理的紧凑候选上下文；忌口全拒绝时仅返回安全说明。"""
     from app.utils.recipe_diet import filter_recipe_ids
     from app.models import Recipe, RecipeTag, RecipeIngredient
     from sqlalchemy.orm import joinedload, selectinload
@@ -1419,10 +1386,9 @@ def build_recipe_pool_context(
         # 精排只微调不推翻粗排好序（RERANK_ALPHA=0 纯召回序，=1 纯精排序）
         pool = _fusion_sorted_pool(pool, recipes, rerank_scores)
 
-    # ---- 2) 忌口处理（③ + 为他人做菜放宽）----
     notes: List[str] = []
     restrict_list = sorted(restriction_set) if restriction_set else []
-    if restrict_list and not relax_restriction:
+    if restrict_list:
         allowed_set = filter_recipe_ids(db, pool, restriction_set)
         pool = [rid for rid in pool if rid in allowed_set]
         if not pool:
@@ -1436,14 +1402,6 @@ def build_recipe_pool_context(
                 "本次不做菜品推荐；不要罗列或暗示任何含相关食材的菜，也不要编造"
                 "库外菜名。可建议用户调整忌口设置或更换需求后重试。"
             )
-    elif restrict_list and relax_restriction:
-        notes.append(
-            "注意：用户本人已特意设置忌口/过敏"
-            f"（{', '.join(restrict_list)}），但当前用户是在为他人做菜，"
-            "目标对象可能并不忌口、甚至特好这一口，故本桌【不强制规避】该忌口项，仅作参考。"
-            "请在回复中明确承认你已注意到用户本人的这一忌口设置，"
-            "并解释因为是在为对象做菜、故未刻意按此忌口规避——不要只字不提，令用户误以为其设置被忽略。"
-        )
     if not pool:
         return ""
 

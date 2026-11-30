@@ -4,28 +4,28 @@
 测量对象：已启动的后端服务（真实 HTTP 调用，不经 TestClient 绕过网络栈）
   A. 纯接口串行基准（N=100，预热 5 次后统计）：菜谱列表 / 菜谱详情 / 菜谱搜索 /
      个性化推荐 / 用户登录，记录 avg / P50 / P95 / P99 / max
-  B. AI 对话首包延迟：POST /api/ai/chat（SSE 流式），测首帧到达时间与整段回复时长
+  B. AI 对话首正文延迟：POST /api/ai/chat（SSE 流式），测首个非空 content 与整段回复时长
      （注意：真实调用 Embedding/Rerank/LLM 三类外部 API，消耗额度，样本默认 6 条）
   C. 并发基准：菜谱列表接口在 10 / 20 / 50 并发下的 QPS、P95 与错误率
   D. 缓存区分：首页统计接口（60s TTL 进程内缓存）的"冷启动（缓存过期后首次）"
      与"缓存命中"两组延迟分开测量
 
-测试条件（结果不含网络开销、绝对值偏乐观）：
-  - 客户端与后端同机 localhost、单进程单 Worker、连接复用（keep-alive）
+测试条件（含本机 HTTP/回环网络开销，不代表远程部署延迟）：
+  - 仅允许 localhost/回环目标、连接复用（keep-alive）；单 Worker 需由启动记录确认
   - 测量期间不做其他重负载操作；推荐接口的延迟含一次外部 Embedding API 调用
 
 副作用（真实链路测量的固有写入，脚本只记录实测值、不做任何数据修饰）：
   - 菜谱详情基准会触发浏览数 view_count +1（未登录访问，不写浏览历史）；
     如需完全避免写库，加 --skip-detail 跳过该组
-  - AI 首包样本会在压测账号下新建会话并保存消息（每条样本 1 个会话 + 2 条消息）；
+  - AI 首正文样本会在压测账号下新建会话并保存消息（每条样本 1 个会话 + 2 条消息）；
     如需避免，加 --skip-ai
   - 其余接口（菜谱列表/搜索/推荐/统计/并发）均为只读，不产生写入
 
 用法（先 conda activate food；后端须以 --port 8000 --proxy-headers 启动）：
     需预先注册一个用于压测的普通账号（或用已有账号），凭据通过参数或环境变量传入（脚本不内置默认账号）：
     cd backend
-    python import_data/bench_api.py --username <账号> --password '<密码>'   # 全量基准（含 AI 首包）
-    python import_data/bench_api.py --username <账号> --password '<密码>' --skip-ai      # 跳过 AI 首包（省额度）
+    python import_data/bench_api.py --username <账号> --password '<密码>'   # 全量基准（含 AI 首正文）
+    python import_data/bench_api.py --username <账号> --password '<密码>' --skip-ai      # 跳过 AI 首正文（省额度）
     python import_data/bench_api.py --username <账号> --password '<密码>' --skip-detail  # 跳过详情基准（不写 view_count）
     # 也可用环境变量：BENCH_USERNAME / BENCH_PASSWORD
     python import_data/bench_api.py --serial-n 50    # 改串行样本数
@@ -34,9 +34,12 @@
 
 为什么需要 --proxy-headers：登录接口限流为 10 次/分钟/IP（core/rate_limit.py），
 串行基准要取 100 个有效样本，脚本为每个登录请求构造独立的 X-Forwarded-For
-以模拟不同客户端（后端启用 --proxy-headers 后按该头取真实访客 IP，与生产部署
-姿势一致）；若后端未启用该参数，脚本会检出 429 并自动把登录样本降为限流窗口
-内的 10 次，同时在结果中明确标注。
+以模拟不同客户端（仅在隔离的 localhost 实验中使用）。自检要求同一测试 IP
+达到 429 后，换另一个隔离 IP 必须返回 200；否则明确中止，不生成虚假降样本结果。
+
+--server-metadata <JSON路径>：读取后端启动时生成的配置快照（平铺配置或 {"settings": {...}}），
+只保留白名单字段；不提供时配置标注 client/unverified，不能视作运行中服务配置。
+已有同 prefix 的 JSON 或 Markdown 时，在任何 HTTP 请求前拒绝覆盖。
 
 结果输出：控制台打印 + 落盘 bench_api_results.md / bench_api_results.json
 （机器相关本地实验产物，已在 .gitignore 忽略）
@@ -49,8 +52,10 @@ import time
 import asyncio
 import argparse
 import statistics
+from ipaddress import ip_address
 from pathlib import Path
 from datetime import datetime
+from urllib.parse import urlsplit
 
 import requests
 
@@ -64,7 +69,7 @@ DEFAULT_SERIAL_N = 100
 DEFAULT_AI_N = 6
 DEFAULT_COLD_WAIT = 61  # 首页统计缓存 TTL=60s，等待 61s 保证过期
 
-# AI 首包测试样本（各条独立会话，避免同质；控制在默认 6 条以内，真烧额度）
+# AI 首正文测试样本（各条独立会话，避免同质；控制在默认 6 条以内，真烧额度）
 AI_MESSAGES = [
     "推荐一道简单的家常菜",
     "红烧肉怎么做才软糯",
@@ -234,11 +239,11 @@ def measure_stats_cache(base_url: str, session: requests.Session, n: int,
     }
 
 
-# ──────────────────────────── B. AI 对话首包延迟 ────────────────────────────
+# ──────────────────────────── B. AI 对话首正文延迟 ────────────────────────────
 
 def run_ai_sse_benchmark(base_url: str, session: requests.Session, token: str, n: int) -> list:
-    """SSE 首包延迟：POST /api/ai/chat，测首帧（首个 data: 行）到达时间与总时长"""
-    print(f"[B] AI 对话首包延迟（SSE，n={n}，真实调用 Embedding/Rerank/LLM）")
+    """SSE 首正文延迟：POST /api/ai/chat，测首帧（首个 data: 行）到达时间与总时长"""
+    print(f"[B] AI 对话首正文延迟（SSE，n={n}，真实调用 Embedding/Rerank/LLM）")
     results = []
     for i in range(n):
         msg = AI_MESSAGES[i % len(AI_MESSAGES)]
@@ -429,7 +434,7 @@ def render_markdown(report: dict) -> str:
     lines.append("")
 
     if report["ai_sse"]:
-        lines.append("## C. AI 对话首包延迟（SSE，真实调用外部 API）\n")
+        lines.append("## C. AI 对话首正文延迟（SSE，真实调用外部 API）\n")
         lines.append("| # | 用户输入 | 首帧 (ms) | 整段回复时长 (s) |")
         lines.append("|---|---------|------|------|")
         for i, a in enumerate(report["ai_sse"], 1):
@@ -463,10 +468,10 @@ def main():
     parser.add_argument("--password", default=os.getenv("BENCH_PASSWORD", ""),
                         help="压测账号密码，亦可用环境变量 BENCH_PASSWORD")
     parser.add_argument("--serial-n", type=int, default=DEFAULT_SERIAL_N, help="串行基准样本数")
-    parser.add_argument("--skip-ai", action="store_true", help="跳过 AI 首包测试（省 LLM 额度）")
+    parser.add_argument("--skip-ai", action="store_true", help="跳过 AI 首正文测试（省 LLM 额度）")
     parser.add_argument("--skip-detail", action="store_true",
                         help="跳过菜谱详情基准（该组会触发浏览数 view_count +1）")
-    parser.add_argument("--ai-n", type=int, default=DEFAULT_AI_N, help="AI 首包样本数（真烧额度）")
+    parser.add_argument("--ai-n", type=int, default=DEFAULT_AI_N, help="AI 首正文样本数（真烧额度）")
     parser.add_argument("--concurrency", default=",".join(map(str, DEFAULT_CONCURRENCY)))
     parser.add_argument("--conc-total", type=int, default=200, help="每个并发级别的总请求数")
     parser.add_argument("--no-cold-wait", action="store_true", help="不等统计缓存过期（跳过冷启动测量）")
@@ -504,7 +509,7 @@ def main():
     if not args.skip_ai:
         ai_results = run_ai_sse_benchmark(args.base_url, session, ctx["token"], args.ai_n)
     else:
-        print("[B] 已按 --skip-ai 跳过 AI 首包测试")
+        print("[B] 已按 --skip-ai 跳过 AI 首正文测试")
     report["ai_sse"] = ai_results
 
     levels = [int(x) for x in args.concurrency.split(",") if x.strip()]

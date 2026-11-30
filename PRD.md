@@ -71,7 +71,7 @@
 | 查询改写 | 无实体词查询（与全库菜名无 ≥3 字连续命中）经 LLM 聚焦补全 1~2 个具体菜名，与原查询双路召回再经 RRF 融合；改写结果须含库内真实菜名且保留预算约束，否则静默回退原查询；改写文本另以"原查询＋改写文本"拼接形式参与精排打分（RAG_RERANK_QUERY_REWRITE） |
 | Rerank 精排服务 | SiliconFlow BAAI/bge-reranker-v2-m3（交叉编码，两阶段检索第二级；复用 Embedding API Key；改写生效时打分查询取原查询＋改写文本） |
 | 认证方案 | JWT（python-jose）+ bcrypt 密码哈希 |
-| 流式协议 | SSE（Server-Sent Events，FastAPI `StreamingResponse` 手动实现；`data` 帧 + `[DONE]` 结束标记，会话 ID 走 `X-Conversation-Id` 响应头） |
+| 流式协议 | SSE（Server-Sent Events，FastAPI `StreamingResponse` 手动实现；`data` 帧承载正文或阶段状态事件 + `[DONE]` 结束标记，会话 ID 走 `X-Conversation-Id` 响应头） |
 
 ### 1.5 名词术语
 

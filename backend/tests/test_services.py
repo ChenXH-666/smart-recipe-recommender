@@ -103,16 +103,6 @@ class TestRecipePoolContext:
         # 动态预算提示：用足预算目标区间
         assert "90~100 元" in body
 
-    def test_relax_restriction_notes_for_others(self, db_session, _patch_retrieval, monkeypatch):
-        _recipe(db_session, "海鲜大餐", cost=60)
-        monkeypatch.setattr(rag, "rag_search",
-                            lambda *a, **k: [{"source_id": 1}])
-        body = rag.build_recipe_pool_context(
-            db_session, "请客吃饭", restriction_set={"seafood"}, relax_restriction=True,
-        )
-        assert "为他人做菜" in body
-        assert "不强制规避" in body
-
     def test_all_candidates_violate_restriction_hard_filtered(
         self, db_session, _patch_retrieval, monkeypatch
     ):
@@ -252,6 +242,35 @@ class TestRerankPoolScores:
         monkeypatch.setattr(rag.requests, "post",
                             lambda *a, **k: _FakeResp({"results": []}))
         recipes = {1: _fake_recipe("红烧肉"), 2: _fake_recipe("潮汕卤鹅")}
+        assert rag._rerank_pool_scores("q", [1, 2], recipes) is None
+
+    @pytest.mark.parametrize("payload", [
+        [], None, "invalid", {"results": "invalid"}, {"results": {}},
+        {"results": [{"index": 0, "relevance_score": 0.5}]},
+        {"results": [None, {"index": 1, "relevance_score": 0.5}]},
+        {"results": [{"index": 0, "relevance_score": 0.5}] * 2},
+    ])
+    def test_malformed_response_falls_back(self, monkeypatch, payload):
+        monkeypatch.setattr(rag.settings, "RERANK_ENABLED", True)
+        monkeypatch.setattr(rag.settings, "RERANK_API_KEY", "test-key")
+        monkeypatch.setattr(rag.requests, "post", lambda *a, **k: _FakeResp(payload))
+        recipes = {1: _fake_recipe("红烧肉"), 2: _fake_recipe("清蒸鱼")}
+        assert rag._rerank_pool_scores("q", [1, 2], recipes) is None
+
+    @pytest.mark.parametrize("field,value", [
+        ("index", True), ("index", 0.5), ("index", "0"),
+        ("index", -1), ("index", 2),
+        ("relevance_score", True), ("relevance_score", "NaN"),
+        ("relevance_score", float("nan")), ("relevance_score", float("inf")),
+        ("relevance_score", float("-inf")), ("relevance_score", None),
+    ])
+    def test_invalid_score_or_index_falls_back(self, monkeypatch, field, value):
+        item = {"index": 0, "relevance_score": 0.5, field: value}
+        payload = {"results": [item, {"index": 1, "relevance_score": 0.8}]}
+        monkeypatch.setattr(rag.settings, "RERANK_ENABLED", True)
+        monkeypatch.setattr(rag.settings, "RERANK_API_KEY", "test-key")
+        monkeypatch.setattr(rag.requests, "post", lambda *a, **k: _FakeResp(payload))
+        recipes = {1: _fake_recipe("红烧肉"), 2: _fake_recipe("清蒸鱼")}
         assert rag._rerank_pool_scores("q", [1, 2], recipes) is None
 
     def test_build_rerank_document_compact(self):
@@ -422,16 +441,46 @@ def _reset_memories():
     ai._conversation_memories.update(originals)
 
 
-class TestIsCookingForOthers:
-    @pytest.mark.parametrize("msg,expected", [
-        ("给朋友做饭", True),
-        ("这季度想请客", True),
-        ("招待客人", True),
-        ("给自己晚餐", False),
-        ("做给小孩吃", True),
+class TestChatRestrictionSafety:
+    @pytest.mark.parametrize("message", [
+        "我海鲜过敏，今天自己吃，推荐晚餐",
+        "今天不请客，我自己吃，我海鲜过敏，推荐晚餐",
+        "给朋友和我一起做饭，我海鲜过敏",
+        "给朋友做饭，推荐晚餐",
+        "招待客人，推荐晚餐",
+        "做给小孩吃，推荐晚餐",
     ])
-    def test_patterns(self, msg, expected):
-        assert ai._is_cooking_for_others(msg) is expected
+    def test_restrictions_survive_guest_wording(
+        self, db_session, _patch_retrieval, monkeypatch, message
+    ):
+        from app.models import Ingredient, RecipeIngredient
+
+        seafood = Ingredient(name="虾", diet_tags=["seafood"])
+        recipe = _recipe(db_session, "白灼虾", cost=40)
+        db_session.add(seafood)
+        db_session.flush()
+        db_session.add(RecipeIngredient(recipe_id=recipe.id, ingredient_id=seafood.id))
+        db_session.flush()
+        monkeypatch.setattr(rag, "rag_search", lambda *a, **k: [{"source_id": recipe.id}])
+        captured = []
+
+        async def fake_astream(messages):
+            captured.extend(messages)
+            yield SimpleNamespace(content="当前没有安全候选")
+
+        monkeypatch.setattr(ai, "_get_llm", lambda: SimpleNamespace(astream=fake_astream))
+
+        async def collect():
+            events = [event async for event in ai.chat_stream(
+                message=message, conversation_id=1, use_rag=True,
+                db=db_session, restriction_set={"seafood"},
+            )]
+            return [event["text"] for event in events if event["type"] == "chunk"]
+
+        assert asyncio.run(collect()) == ["当前没有安全候选"]
+        assert "白灼虾" not in captured[-1].content
+        assert "不做菜品推荐" in captured[-1].content
+        assert "不强制规避" not in captured[-1].content
 
 
 class TestBuildContextFromRag:
@@ -450,8 +499,8 @@ class TestBuildContextFromRag:
 
 
 class TestChatStream:
-    async def _collect(self, llm):
-        return [c async for c in ai.chat_stream(
+    async def _collect(self, llm=None):
+        return [event async for event in ai.chat_stream(
             message="推荐两道菜", conversation_id=1, use_rag=False, db=None,
         )]
 
@@ -461,8 +510,12 @@ class TestChatStream:
                 yield SimpleNamespace(content=piece)
         monkeypatch.setattr(ai, "_get_llm", lambda: SimpleNamespace(astream=fake_astream))
 
-        chunks = asyncio.run(self._collect(None))
+        events = asyncio.run(self._collect())
+        chunks = [event["text"] for event in events if event["type"] == "chunk"]
         assert "".join(chunks) == "你好，红烧肉"
+        # 等待阶段事件先于正文，且不混入正文
+        stages = [event["text"] for event in events if event["type"] == "stage"]
+        assert "正在生成回答…" in stages
         # 对话已存入内存，供后续上下文使用
         memory = ai._get_or_create_memory(1)
         msgs = memory.chat_memory.messages
@@ -476,8 +529,29 @@ class TestChatStream:
             yield None
         monkeypatch.setattr(ai, "_get_llm", lambda: SimpleNamespace(astream=boom))
 
-        chunks = asyncio.run(self._collect(None))
+        events = asyncio.run(self._collect())
+        chunks = [event["text"] for event in events if event["type"] == "chunk"]
         assert "".join(chunks) == "抱歉，AI 服务暂时不可用，请稍后重试。"
+
+    def test_rag_stage_order(self, monkeypatch):
+        """RAG 开启时按 召回→整理→生成 顺序下发阶段事件，且不混入正文。"""
+        monkeypatch.setattr(ai, "build_recipe_pool_context", lambda *a, **k: "候选上下文")
+
+        async def fake_astream(messages):
+            yield SimpleNamespace(content="答复")
+
+        monkeypatch.setattr(ai, "_get_llm", lambda: SimpleNamespace(astream=fake_astream))
+
+        async def collect():
+            return [event async for event in ai.chat_stream(
+                message="推荐一道菜", conversation_id=8888, use_rag=True, db=object(),
+            )]
+
+        events = asyncio.run(collect())
+        assert [e["stage"] for e in events if e["type"] == "stage"] == [
+            "retrieve", "generate",
+        ]
+        assert [e["text"] for e in events if e["type"] == "chunk"] == ["答复"]
 
     def test_memory_lru_eviction(self):
         # 预填满活跃会话，再插入一个新会话应淘汰最旧的

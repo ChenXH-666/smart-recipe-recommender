@@ -1,5 +1,13 @@
 <template>
   <div class="recipe-detail-page" v-loading="loading">
+    <!-- 左上角返回入口：回到菜谱浏览列表，而不是依赖浏览器后退 -->
+    <div class="page-back">
+      <el-button text @click="$router.push('/recipes')">
+        <el-icon><ArrowLeft /></el-icon>
+        返回菜谱浏览
+      </el-button>
+    </div>
+
     <!-- 菜谱不存在的兜底提示 -->
     <el-card v-if="!loading && !recipe" shadow="never" class="not-found-card">
       <el-empty description="菜谱不存在或已被删除">
@@ -529,6 +537,32 @@ onMounted(async () => {
 <style scoped>
 .recipe-detail-page {
   max-width: 1400px;
+}
+
+.page-back {
+  display: flex;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.page-back :deep(.el-button) {
+  padding: 4px 10px 4px 0;
+  color: #475569;
+  font-weight: 500;
+}
+
+.page-back :deep(.el-button:hover) {
+  color: #2563eb;
+  background: transparent;
+}
+
+@media (max-width: 767px) {
+  .page-back {
+    margin-bottom: 10px;
+  }
+  .page-back :deep(.el-button) {
+    font-size: 14px;
+  }
 }
 
 .detail-hero {

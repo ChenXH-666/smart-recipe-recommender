@@ -84,8 +84,10 @@
           </div>
           <div class="msg-bubble">
             <div v-if="streamText" class="markdown-body" v-html="renderMsg(streamText)"></div>
-            <p v-else>正在思考...</p>
-            <span class="typing-cursor">|</span>
+            <div v-else class="chat-stage" role="status" aria-live="polite">
+              <el-icon class="is-loading"><Loading /></el-icon>
+              <span>{{ stageText || '正在准备回答…' }}</span>
+            </div>
           </div>
         </div>
       </div>
@@ -171,6 +173,8 @@ const messages = ref([])
 const inputText = ref('')
 const streaming = ref(false)
 const streamText = ref('')
+// 等待阶段的实时状态文案（由后端 stage 事件驱动，不再显示闪烁光标）
+const stageText = ref('')
 const msgContainer = ref(null)
 const chatInputRef = ref(null)
 const conversationId = ref(null)
@@ -252,6 +256,7 @@ function newChatCleanup() {
   abortController = null
   messages.value = []
   streamText.value = ''
+  stageText.value = ''
   inputText.value = ''
   streaming.value = false
   conversationId.value = null
@@ -302,6 +307,7 @@ function abortStream() {
       messages.value.push(withHtml({ role: 'assistant', content: streamText.value + '\n\n_(已中断)_' }))
     }
     streamText.value = ''
+    stageText.value = ''
     streaming.value = false
     scrollToBottom()
   }
@@ -321,6 +327,7 @@ async function sendMessage() {
   inputText.value = ''
   streaming.value = true
   streamText.value = ''
+  stageText.value = '正在理解你的问题…'
   scrollToBottom()
 
   // 为本次请求创建独立的 AbortController
@@ -341,11 +348,16 @@ async function sendMessage() {
         streamText.value += chunk
         scrollToBottomThrottled()
       },
+      onStage: (stage) => {
+        if (!isCurrentRequest()) return
+        if (stage && stage.text) stageText.value = stage.text
+      },
       onDone: () => {
         if (!isCurrentRequest()) return
         // 流结束：将累积的流文本作为 AI 回复保留
         messages.value.push(withHtml({ role: 'assistant', content: streamText.value }))
         streamText.value = ''
+        stageText.value = ''
         streaming.value = false
         scrollToBottom()
       },
@@ -359,6 +371,7 @@ async function sendMessage() {
         messages.value.push(withHtml({ role: 'assistant', content: streamText.value }))
       }
       streamText.value = ''
+      stageText.value = ''
       streaming.value = false
     }
     // AI 完整回复结束：若抽屉是关闭状态（用户在别的页面），弹通知，点击可回到聊天窗口
@@ -369,6 +382,7 @@ async function sendMessage() {
     console.error('AI 流式对话失败:', e)
     messages.value.push(withHtml({ role: 'assistant', content: 'AI 服务暂时不可用，请稍后重试。' }))
     streamText.value = ''
+    stageText.value = ''
     streaming.value = false
   } finally {
     if (abortController === requestController) abortController = null
@@ -778,17 +792,20 @@ watch(() => props.visible, (val) => {
   text-decoration: underline;
 }
 
-.typing-cursor {
-  display: inline-block;
-  margin-left: 2px;
-  animation: blink 1s infinite;
-  color: #2563eb;
-  font-weight: bold;
+/* 等待阶段状态：用加载图标 + 文案替代闪烁光标 */
+.chat-stage {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.6;
 }
 
-@keyframes blink {
-  0%, 50% { opacity: 1; }
-  51%, 100% { opacity: 0; }
+.chat-stage .el-icon {
+  color: #2563eb;
+  font-size: 15px;
+  flex-shrink: 0;
 }
 
 .chat-input {

@@ -128,10 +128,12 @@ def get_note(
     if not note.is_public and not is_author:
         raise HTTPException(status_code=404, detail="心得不存在")
 
-    # 浏览数 +1：原子 UPDATE，避免并发计数异常
+    # 浏览数 +1：原子 UPDATE，避免并发计数异常。
+    # updated_at 显式写回当前值，浏览计数不应刷新内容更新时间。
     db.execute(
         update(CookingNote).where(CookingNote.id == note_id).values(
-            view_count=CookingNote.view_count + 1
+            view_count=CookingNote.view_count + 1,
+            updated_at=CookingNote.updated_at,
         )
     )
     db.commit()
@@ -330,10 +332,11 @@ def create_comment(
     )
     db.add(comment)
 
-    # 评论数 +1：原子 UPDATE
+    # 评论数 +1：原子 UPDATE；updated_at 写回当前值，计数变化不刷新内容更新时间。
     db.execute(
         update(CookingNote).where(CookingNote.id == note_id).values(
-            comment_count=CookingNote.comment_count + 1
+            comment_count=CookingNote.comment_count + 1,
+            updated_at=CookingNote.updated_at,
         )
     )
     db.commit()
@@ -364,11 +367,15 @@ def delete_comment(
         raise HTTPException(status_code=404, detail="评论不存在或无权操作")
 
     comment.is_deleted = 1
-    # 原子 UPDATE 防止并发导致 comment_count 为负
+    # 原子 UPDATE 防止并发导致 comment_count 为负；
+    # updated_at 写回当前值，计数变化不刷新内容更新时间。
     db.execute(
         update(CookingNote)
         .where(CookingNote.id == comment.note_id, CookingNote.comment_count > 0)
-        .values(comment_count=CookingNote.comment_count - 1)
+        .values(
+            comment_count=CookingNote.comment_count - 1,
+            updated_at=CookingNote.updated_at,
+        )
     )
     db.commit()
     return SuccessResponse(message="删除成功")

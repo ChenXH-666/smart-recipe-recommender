@@ -10,6 +10,7 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm.attributes import flag_modified
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 
@@ -164,10 +165,13 @@ def get_meal_plan(
         if plan.status != "approved" or not plan.is_public:
             raise HTTPException(status_code=404, detail="套餐不存在")
 
-    # 浏览数 +1：仅审核通过的套餐计数（pending/rejected 不算浏览）
+    # 浏览数 +1：仅审核通过的套餐计数（pending/rejected 不算浏览）。
+    # updated_at 显式写回当前值，浏览计数不应刷新内容更新时间。
     if plan.status == "approved":
         db.execute(
-            update(MealPlan).where(MealPlan.id == plan_id).values(view_count=MealPlan.view_count + 1)
+            update(MealPlan)
+            .where(MealPlan.id == plan_id)
+            .values(view_count=MealPlan.view_count + 1, updated_at=MealPlan.updated_at)
         )
     # 记录浏览历史（登录用户，公共 upsert 去重 + 并发唯一约束兜底）
     upsert_browse_history(
@@ -286,6 +290,9 @@ def update_meal_plan(
     if not plan:
         raise HTTPException(status_code=404, detail="套餐不存在或无权操作")
 
+    # 原更新时间：草稿保存不算"修改并上传"，结束时原样写回
+    original_updated_at = plan.updated_at
+
     # 校验所有 recipe_id
     recipe_ids = [item.recipe_id for item in data.items]
     valid_recipes = db.query(Recipe).filter(
@@ -308,6 +315,8 @@ def update_meal_plan(
     # 状态流转：草稿保持草稿；管理员更新后仍 approved；普通用户更新后须重新过审（pending）
     if getattr(data, "status", None) == "draft":
         plan.status = "draft"
+        plan.updated_at = original_updated_at
+        flag_modified(plan, "updated_at")
     elif current_user.role == "admin":
         plan.status = "approved"
     else:

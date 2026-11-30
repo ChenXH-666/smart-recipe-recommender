@@ -117,6 +117,33 @@ class TestAiChatSse:
         assert msgs[0].content == "推荐两道菜"
         assert msgs[1].content == "".join(chunks)
 
+    def test_stage_events_forwarded_without_entering_reply(
+        self, client, db, patch_sse_session, monkeypatch
+    ):
+        """stage 事件原样下发给前端，不计入回答正文、不落库。"""
+        _register(client)
+        token = _login(client)
+
+        async def stream(*args, **kwargs):
+            yield {"type": "stage", "stage": "retrieve", "text": "正在从菜谱库召回相关菜谱…"}
+            yield {"type": "chunk", "text": "推荐红烧肉"}
+
+        monkeypatch.setattr(patch_sse_session, "chat_stream", stream)
+
+        r = client.post("/api/ai/chat", json={"message": "推荐两道菜"},
+                        headers=_auth(token))
+
+        assert r.status_code == 200
+        assert _parse_sse(r.text) == [
+            {"type": "stage", "stage": "retrieve", "text": "正在从菜谱库召回相关菜谱…"},
+            "推荐红烧肉",
+            "[DONE]",
+        ]
+        cid = int(r.headers["X-Conversation-Id"])
+        msgs = _messages(db, cid)
+        assert [m.role for m in msgs] == ["user", "assistant"]
+        assert msgs[1].content == "推荐红烧肉"
+
     @pytest.mark.parametrize("chunks", [[], ['部分\n"正文"']])
     def test_stream_exception_yields_error_and_done_without_persisting(
         self, client, db, patch_sse_session, monkeypatch, chunks

@@ -104,12 +104,18 @@ async def ai_chat(
         full_response = ""
         llm_failed = False
         try:
-            async for chunk in chat_stream(
+            async for event in chat_stream(
                 data.message,
                 conversation_id,
                 db=db,
                 restriction_set=restriction_set,
             ):
+                # 阶段状态：单独作为结构化事件下发，不进入回答正文
+                if isinstance(event, dict) and event.get("type") == "stage":
+                    yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+                    continue
+                # 兼容纯文本 chunk（测试桩/旧实现）与结构化 chunk 两种形式
+                chunk = event.get("text", "") if isinstance(event, dict) else event
                 full_response += chunk
                 # SSE 格式：对内容做 JSON 编码防止换行破坏协议
                 yield f"data: {json.dumps(chunk, ensure_ascii=False)}\n\n"

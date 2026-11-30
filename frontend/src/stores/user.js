@@ -83,10 +83,7 @@ export const useUserStore = defineStore('user', () => {
       return true
     } catch (e) {
       if (e && e.response && e.response.status === 401) {
-        token.value = ''
-        user.value = null
-        localStorage.removeItem('token')
-        localStorage.removeItem('user')
+        logout()
       }
       return false
     }

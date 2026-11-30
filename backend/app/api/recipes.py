@@ -1,7 +1,7 @@
 """菜谱相关接口 —— 菜谱的 CRUD、列表搜索、RAG 向量同步
 
 安全设计：
-  - 列表接口 status 参数限定为 approved（公开）+ pending/rejected（仅管理员可选）
+  - 公开列表仅 approved；mine 列表仅本人，未传 status 时返回本人全部状态
   - 详情接口对非作者/非管理员用户隐藏未审核菜谱
   - 封面图强制走白名单校验（meishichina/xiachufang/douguo/xiangha + HTTPS）
   - 浏览数+1 使用 UPDATE 语句原子操作，避免并发计数异常
@@ -10,7 +10,8 @@
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy.orm import Session, joinedload
-from sqlalchemy import and_, or_, func, desc, asc, update, case, select
+from sqlalchemy.orm.attributes import flag_modified
+from sqlalchemy import and_, func, desc, asc, update, case, select
 from datetime import datetime, timedelta
 
 from app.database import get_db
@@ -152,9 +153,9 @@ def list_recipes(
         "desc",
         description="排序方向：asc(升序) / desc(降序)",
     ),
-    status: str = Query(
-        "approved",
-        description="状态筛选：approved(公开可见)；管理员可传 pending/rejected",
+    status: str | None = Query(
+        None,
+        description="状态筛选：公开列表仅 approved；mine=1 时省略则返回本人全部状态",
     ),
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
@@ -183,7 +184,7 @@ def list_recipes(
             query = query.filter(Recipe.status == status)
     else:
         # 严格限制公开列表只能看 approved
-        if status != _PUBLIC_STATUS:
+        if status is not None and status != _PUBLIC_STATUS:
             raise HTTPException(status_code=400, detail={"message": "不允许的 status 值", "detail": None})
         query = db.query(Recipe).filter(
             Recipe.is_deleted == 0,
@@ -199,12 +200,10 @@ def list_recipes(
             raise HTTPException(status_code=400, detail="difficulty 必须为 easy/medium/hard 之一，逗号分隔")
 
     if keyword:
-        query = query.filter(
-            or_(
-                Recipe.title.contains(keyword),
-                Recipe.description.contains(keyword),
-            )
-        )
+        # 关键词搜索仅按标题过滤：描述全文匹配会把大量"简介提及该词"的
+        # 无关菜谱混入结果（如搜"减脂"命中所有简介含减脂的菜），标题命中
+        # 更贴近用户意图；语义级宽泛检索由"智能搜索"（RAG）入口承担
+        query = query.filter(Recipe.title.contains(keyword))
     if difficulty_list:
         query = query.filter(Recipe.difficulty.in_(difficulty_list))
     if min_cost is not None:
@@ -335,10 +334,14 @@ def get_recipe(
         if not (is_author or is_admin):
             raise HTTPException(status_code=404, detail="菜谱不存在")
 
-    # 浏览数 +1：仅审核通过的菜谱计数（pending/rejected 不算浏览，避免未过审内容虚增热度）
+    # 浏览数 +1：仅审核通过的菜谱计数（pending/rejected 不算浏览，避免未过审内容虚增热度）。
+    # updated_at 显式写回当前值：浏览数属于系统指标，不应刷新"最后更新"时间
+    #（该字段表示菜谱内容/生命周期被修改，供详情页展示）。
     if recipe.status == "approved":
         db.execute(
-            update(Recipe).where(Recipe.id == recipe_id).values(view_count=Recipe.view_count + 1)
+            update(Recipe)
+            .where(Recipe.id == recipe_id)
+            .values(view_count=Recipe.view_count + 1, updated_at=Recipe.updated_at)
         )
     # 记录浏览历史（登录用户）
     _record_browse_history(db, current_user.id if current_user else None, recipe_id)
@@ -487,6 +490,9 @@ def update_recipe(
     if not recipe:
         raise HTTPException(status_code=404, detail="菜谱不存在或无权操作")
 
+    # 原更新时间：草稿保存不算"修改并上传"，结束时原样写回
+    original_updated_at = recipe.updated_at
+
     # 封面图白名单校验
     _validate_cover_image_url(data.cover_image_url)
     # difficulty 枚举校验
@@ -523,6 +529,8 @@ def update_recipe(
     # 状态流转：草稿保持草稿；管理员更新后仍直接 approved；普通用户更新后须重新过审（pending）
     if data.status == "draft":
         recipe.status = "draft"
+        recipe.updated_at = original_updated_at
+        flag_modified(recipe, "updated_at")
     elif current_user.role == "admin":
         recipe.status = "approved"
     else:

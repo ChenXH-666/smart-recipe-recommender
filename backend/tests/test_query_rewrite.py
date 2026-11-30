@@ -95,6 +95,21 @@ class TestRewriteCleaningAndValidation:
         # 原查询含预算 100，改写丢失该金额 → 校验不过（防止预算约束被改写丢弃）
         assert rag._validate_rewrite("西红柿炒鸡蛋 家常红烧肉", "预算100元的家常菜") is False
 
+    @pytest.mark.parametrize("rewritten", [
+        "预算1000元 西红柿炒鸡蛋",
+        "西红柿炒鸡蛋 100克",
+        "西红柿炒鸡蛋 100分钟",
+    ])
+    def test_validate_rejects_changed_budget_meaning(self, fake_vs, rewritten):
+        assert rag._validate_rewrite(rewritten, "预算100元的家常菜") is False
+
+    @pytest.mark.parametrize("rewritten", [
+        "西红柿星云炖龙肉",
+        "新手也能学会的家常菜",
+    ])
+    def test_validate_requires_complete_recipe_title(self, fake_vs, rewritten):
+        assert rag._validate_rewrite(rewritten, "下班做什么菜") is False
+
     def test_validate_allows_dropping_non_constraint_number(self, fake_vs):
         # 非约束数字（"30分钟"）允许改写丢弃，不影响校验通过
         assert rag._validate_rewrite("西红柿炒鸡蛋 家常红烧肉", "30分钟搞定的快手家常菜") is True

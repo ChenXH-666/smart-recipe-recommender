@@ -4,11 +4,14 @@
 复用 conftest.client（get_db 注入 SQLite + Chroma stub），
 并通过共享的 db 会话直接播种测试数据，聚焦各模块的主干业务与权限。
 """
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 
-from app.models import Recipe, Ingredient, RecipeIngredient
+from app.models import (
+    Recipe, Ingredient, RecipeIngredient, MealPlan, UserFavorite, UserBrowseHistory,
+    CookingNote,
+)
 
 
 def _register(client, username="chef", email="chef@a.com", password="pass1234"):
@@ -155,6 +158,204 @@ class TestUsers:
                         headers=_auth(token))
         assert r.status_code == 400
         assert "已收藏" in r.json()["message"]
+
+
+# ------------------------------- 收藏 / 历史公开可见性回归 -------------------------------
+
+@pytest.fixture()
+def visibility_users(client):
+    author_id = _register(client, "author", "author@a.com")
+    reader_id = _register(client, "reader", "reader@a.com")
+    return {
+        "author_id": author_id,
+        "reader_id": reader_id,
+        "author_headers": _auth(_login(client, "author")),
+        "reader_headers": _auth(_login(client, "reader")),
+    }
+
+
+@pytest.fixture()
+def public_target_factory(db, visibility_users):
+    def create(target_type, title):
+        fields = dict(title=title, status="approved", is_deleted=0,
+                      cover_image_url=f"/static/{title}.jpg")
+        if target_type == "recipe":
+            target = Recipe(author_id=visibility_users["author_id"], **fields)
+        else:
+            target = MealPlan(user_id=visibility_users["author_id"], is_public=1, **fields)
+        db.add(target)
+        db.commit()
+        return target
+    return create
+
+
+_HIDDEN_TARGETS = [
+    pytest.param("recipe", "status", "draft", id="recipe-draft"),
+    pytest.param("recipe", "status", "pending", id="recipe-pending"),
+    pytest.param("recipe", "status", "rejected", id="recipe-rejected"),
+    pytest.param("recipe", "is_deleted", 1, id="recipe-deleted"),
+    pytest.param("meal_plan", "is_public", 0, id="plan-private"),
+    pytest.param("meal_plan", "status", "draft", id="plan-draft"),
+    pytest.param("meal_plan", "status", "pending", id="plan-pending"),
+    pytest.param("meal_plan", "status", "rejected", id="plan-rejected"),
+    pytest.param("meal_plan", "is_deleted", 1, id="plan-deleted"),
+]
+
+
+class TestUserContentVisibility:
+    @pytest.mark.parametrize("target_type,field,value", _HIDDEN_TARGETS)
+    def test_hidden_detail_cannot_be_favorited_or_manually_recorded(
+        self, client, db, visibility_users, public_target_factory, target_type, field, value,
+    ):
+        """回归：他人私有套餐详情为 404，不能通过收藏/历史猜 ID 绕过。"""
+        target = public_target_factory(target_type, "hidden-target")
+        setattr(target, field, value)
+        db.commit()
+        headers = visibility_users["reader_headers"]
+        detail_path = "recipes" if target_type == "recipe" else "meal-plans"
+        detail = client.get(f"/api/{detail_path}/{target.id}", headers=headers)
+        assert detail.status_code == 404
+
+        for path, params, missing_params in (
+            ("favorites", {"favorite_type": target_type, "favorite_id": target.id},
+             {"favorite_type": target_type, "favorite_id": 999999}),
+            ("history", {f"{target_type}_id": target.id}, {f"{target_type}_id": 999999}),
+        ):
+            response = client.post(f"/api/users/{path}", params=params, headers=headers)
+            missing = client.post(f"/api/users/{path}", params=missing_params, headers=headers)
+            assert response.status_code == missing.status_code == 400
+            assert response.json() == missing.json()
+
+        assert db.query(UserFavorite).count() == 0
+        assert db.query(UserBrowseHistory).count() == 0
+        db.refresh(target)
+        assert target.favorite_count == 0
+
+    @pytest.mark.parametrize("remove_by", ["record", "item"])
+    @pytest.mark.parametrize("target_type,field,value", _HIDDEN_TARGETS)
+    def test_visibility_change_filters_before_pagination_and_allows_unfavorite(
+        self, client, db, visibility_users, public_target_factory,
+        target_type, field, value, remove_by,
+    ):
+        """公开内容收藏后转私有/下架/删除：隐藏标题封面，计数与分页一致，仍可取消。"""
+        hidden = public_target_factory(target_type, "hidden-after-favorite")
+        visible = public_target_factory(target_type, "still-public")
+        other_type = "meal_plan" if target_type == "recipe" else "recipe"
+        other = public_target_factory(other_type, "public-other-type")
+        headers = visibility_users["reader_headers"]
+        fav_ids = {}
+        # 明确排序：待隐藏项最新，避免只在分页后丢弃导致首屏为空。
+        for index, (kind, target) in enumerate(
+            [(other_type, other), (target_type, visible), (target_type, hidden)]
+        ):
+            add = client.post("/api/users/favorites", params={
+                "favorite_type": kind, "favorite_id": target.id,
+            }, headers=headers)
+            assert add.status_code == 200, add.text
+            fav_ids[(kind, target.id)] = add.json()["id"]
+            record = client.post("/api/users/history", params={f"{kind}_id": target.id},
+                                 headers=headers)
+            assert record.status_code == 200, record.text
+            timestamp = datetime(2024, 1, 1) + timedelta(days=index)
+            db.get(UserFavorite, add.json()["id"]).created_at = timestamp
+            history = db.query(UserBrowseHistory).filter(
+                UserBrowseHistory.user_id == visibility_users["reader_id"],
+                getattr(UserBrowseHistory, f"{kind}_id") == target.id,
+            ).one()
+            history.viewed_at = timestamp
+            db.commit()
+
+        before = client.get("/api/users/favorites", params={"favorite_type": target_type},
+                            headers=headers)
+        assert before.status_code == 200
+        assert before.json()["total"] == 2
+        assert [item["data"]["id"] for item in before.json()["items"]] == [hidden.id, visible.id]
+        assert client.get("/api/users/history", headers=headers).json()["total"] == 3
+
+        setattr(hidden, field, value)
+        db.commit()
+        favorites = client.get("/api/users/favorites", params={
+            "favorite_type": target_type, "page_size": 1,
+        }, headers=headers)
+        assert favorites.status_code == 200
+        assert favorites.json()["total"] == 1
+        assert [item["data"]["id"] for item in favorites.json()["items"]] == [visible.id]
+        assert hidden.title not in favorites.text
+        assert hidden.cover_image_url not in favorites.text
+        second = client.get("/api/users/favorites", params={
+            "favorite_type": target_type, "page_size": 1, "page": 2,
+        }, headers=headers)
+        assert second.json()["total"] == 1
+        assert second.json()["items"] == []
+
+        for page, expected in enumerate([(target_type, visible.id), (other_type, other.id)], 1):
+            history = client.get("/api/users/history", params={"page_size": 1, "page": page},
+                                 headers=headers)
+            assert history.status_code == 200
+            assert history.json()["total"] == 2
+            assert [(item["type"], item["data"]["id"]) for item in history.json()["items"]] == [expected]
+            assert hidden.title not in history.text
+            assert hidden.cover_image_url not in history.text
+        assert client.get("/api/users/history", params={"page_size": 1, "page": 3},
+                          headers=headers).json()["items"] == []
+        # 列表只过滤，不删除旧记录；另一用户也不能读到这些记录。
+        assert db.query(UserFavorite).count() == 3
+        assert db.query(UserBrowseHistory).count() == 3
+        for path in ("favorites", "history"):
+            assert client.get(f"/api/users/{path}", headers=visibility_users["author_headers"]).json()["total"] == 0
+
+        fav_id = fav_ids[(target_type, hidden.id)]
+        path = (f"/api/users/favorites/{fav_id}" if remove_by == "record"
+                else f"/api/users/favorites/by/{target_type}/{hidden.id}")
+        removed = client.delete(path, headers=headers)
+        assert removed.status_code == 200
+        db.expire_all()
+        assert db.get(UserFavorite, fav_id) is None
+        assert hidden.favorite_count == 0
+        assert visible.favorite_count == 1
+
+    @pytest.mark.parametrize("role", ["author", "admin"])
+    def test_detail_privilege_does_not_allow_hidden_favorites_or_manual_history(
+        self, client, db, visibility_users, public_target_factory, role,
+    ):
+        """作者/管理员详情权限保留，但用户中心仍采用公开可见口径。"""
+        if role == "admin":
+            token, _ = _register_admin(client, db)
+            headers = _auth(token)
+        else:
+            headers = visibility_users["author_headers"]
+        for target_type, detail_path, field, value in (
+            ("recipe", "recipes", "status", "pending"),
+            ("meal_plan", "meal-plans", "is_public", 0),
+        ):
+            target = public_target_factory(target_type, f"privileged-{target_type}")
+            setattr(target, field, value)
+            db.commit()
+            assert client.get(f"/api/{detail_path}/{target.id}", headers=headers).status_code == 200
+            assert client.post("/api/users/favorites", params={
+                "favorite_type": target_type, "favorite_id": target.id,
+            }, headers=headers).status_code == 400
+            assert client.post("/api/users/history", params={f"{target_type}_id": target.id},
+                               headers=headers).status_code == 400
+        # 详情自动记录的非公开内容，也不能从历史列表回显。
+        history = client.get("/api/users/history", headers=headers)
+        assert history.json()["total"] == 0
+        assert history.json()["items"] == []
+
+    @pytest.mark.parametrize("target_type", ["recipe", "meal_plan"])
+    def test_orphan_favorites_do_not_inflate_total(self, client, db, visibility_users, target_type):
+        """多态收藏没有目标外键：遗留孤儿记录不计入可见 total，仍可取消。"""
+        favorite = UserFavorite(user_id=visibility_users["reader_id"],
+                                favorite_type=target_type, favorite_id=999999)
+        db.add(favorite)
+        db.commit()
+        headers = visibility_users["reader_headers"]
+        response = client.get("/api/users/favorites", params={"favorite_type": target_type},
+                              headers=headers)
+        assert response.status_code == 200
+        assert response.json()["total"] == 0
+        assert response.json()["items"] == []
+        assert client.delete(f"/api/users/favorites/{favorite.id}", headers=headers).status_code == 200
 
 
 # ------------------------------- 点评 -------------------------------
@@ -533,3 +734,183 @@ class TestConversationOrdering:
         db.expire_all()
         refreshed = db.query(AiConversation).get(conv.id)
         assert refreshed.updated_at > past
+
+
+class TestSystemCountersDoNotBumpUpdatedAt:
+    """浏览/收藏/评论等系统指标只更新计数，不得刷新内容 updated_at。
+
+    回归背景：详情页的 view_count 原子 UPDATE 会触发 SQLAlchemy onupdate
+    与 MySQL ON UPDATE CURRENT_TIMESTAMP，导致用户每次查看菜谱，详情页
+    "最后更新"都显示当前时间；收藏数、评论数同理。
+    """
+
+    OLD = datetime(2024, 1, 2, 9, 30, 0)
+
+    def _seed_recipe(self, db, uid, title="计数菜"):
+        recipe = Recipe(
+            title=title, status="approved", is_deleted=0,
+            author_id=uid, updated_at=self.OLD,
+        )
+        db.add(recipe)
+        db.commit()
+        return recipe.id
+
+    def _seed_plan(self, db, uid, title="计数套餐"):
+        plan = MealPlan(
+            user_id=uid, title=title, status="approved",
+            is_public=1, is_deleted=0, updated_at=self.OLD,
+        )
+        db.add(plan)
+        db.commit()
+        return plan.id
+
+    def test_recipe_view_preserves_updated_at(self, client, db):
+        uid = _register(client)
+        rid = self._seed_recipe(db, uid)
+
+        r = client.get(f"/api/recipes/{rid}")
+        assert r.status_code == 200, r.text
+        assert r.json()["updated_at"].startswith("2024-01-02T09:30:00")
+
+        db.expire_all()
+        row = db.get(Recipe, rid)
+        assert row.view_count == 1
+        assert row.updated_at == self.OLD
+
+    def test_meal_plan_view_preserves_updated_at(self, client, db):
+        uid = _register(client)
+        pid = self._seed_plan(db, uid)
+
+        r = client.get(f"/api/meal-plans/{pid}")
+        assert r.status_code == 200, r.text
+
+        db.expire_all()
+        row = db.get(MealPlan, pid)
+        assert row.view_count == 1
+        assert row.updated_at == self.OLD
+
+    @pytest.mark.parametrize("target_type", ["recipe", "meal_plan"])
+    def test_favorite_toggle_preserves_updated_at(self, client, db, target_type):
+        uid = _register(client)
+        token = _login(client)
+        if target_type == "recipe":
+            target_id = self._seed_recipe(db, uid)
+            model = Recipe
+        else:
+            target_id = self._seed_plan(db, uid)
+            model = MealPlan
+
+        add = client.post("/api/users/favorites", params={
+            "favorite_type": target_type, "favorite_id": target_id,
+        }, headers=_auth(token))
+        assert add.status_code == 200, add.text
+        db.expire_all()
+        row = db.get(model, target_id)
+        assert row.favorite_count == 1
+        assert row.updated_at == self.OLD
+
+        remove = client.delete(f"/api/users/favorites/{add.json()['id']}",
+                               headers=_auth(token))
+        assert remove.status_code == 200, remove.text
+        db.expire_all()
+        row = db.get(model, target_id)
+        assert row.favorite_count == 0
+        assert row.updated_at == self.OLD
+
+    def test_cooking_note_view_and_comment_counts_preserve_updated_at(self, client, db):
+        author_id = _register(client)
+        _register(client, "reader", "reader@a.com")
+        reader_token = _login(client, "reader")
+        note = CookingNote(
+            user_id=author_id, title="计数心得", content="正文",
+            is_public=1, is_deleted=0, updated_at=self.OLD,
+        )
+        db.add(note)
+        db.commit()
+        nid = note.id
+
+        view = client.get(f"/api/cooking-notes/{nid}")
+        assert view.status_code == 200, view.text
+        db.expire_all()
+        row = db.get(CookingNote, nid)
+        assert row.view_count == 1
+        assert row.updated_at == self.OLD
+
+        comment = client.post(f"/api/cooking-notes/{nid}/comments",
+                              json={"content": "写得好"},
+                              headers=_auth(reader_token))
+        assert comment.status_code == 201, comment.text
+        db.expire_all()
+        row = db.get(CookingNote, nid)
+        assert row.comment_count == 1
+        assert row.updated_at == self.OLD
+
+        remove = client.delete(f"/api/cooking-notes/comments/{comment.json()['id']}",
+                               headers=_auth(reader_token))
+        assert remove.status_code == 200, remove.text
+        db.expire_all()
+        row = db.get(CookingNote, nid)
+        assert row.comment_count == 0
+        assert row.updated_at == self.OLD
+
+    def test_recipe_draft_save_preserves_updated_at(self, client, db):
+        uid = _register(client)
+        token = _login(client)
+        rid = self._seed_recipe(db, uid)
+
+        # 存草稿属于"编辑了但没有上传"，不应刷新"最后更新"
+        r = client.put(f"/api/recipes/{rid}",
+                       json={"title": "草稿改名", "status": "draft"},
+                       headers=_auth(token))
+        assert r.status_code == 200, r.text
+        db.expire_all()
+        row = db.get(Recipe, rid)
+        assert row.title == "草稿改名"
+        assert row.status == "draft"
+        assert row.updated_at == self.OLD
+
+    def test_recipe_submit_bumps_updated_at(self, client, db):
+        uid = _register(client)
+        token = _login(client)
+        rid = self._seed_recipe(db, uid)
+
+        # 提交审核属于"修改并上传"，应刷新"最后更新"
+        r = client.put(f"/api/recipes/{rid}",
+                       json={"title": "提交改名", "status": "pending"},
+                       headers=_auth(token))
+        assert r.status_code == 200, r.text
+        db.expire_all()
+        row = db.get(Recipe, rid)
+        assert row.status == "pending"
+        assert row.updated_at > self.OLD
+
+    def test_meal_plan_draft_save_preserves_updated_at(self, client, db):
+        uid = _register(client)
+        token = _login(client)
+        rid = self._seed_recipe(db, uid)
+        pid = self._seed_plan(db, uid)
+
+        r = client.put(f"/api/meal-plans/{pid}",
+                       json={"title": "套餐草稿", "status": "draft",
+                             "items": [{"recipe_id": rid, "sort_order": 0}]},
+                       headers=_auth(token))
+        assert r.status_code == 200, r.text
+        db.expire_all()
+        row = db.get(MealPlan, pid)
+        assert row.status == "draft"
+        assert row.updated_at == self.OLD
+
+    def test_admin_audit_preserves_updated_at(self, client, db):
+        author_id = _register(client)
+        admin_token, _ = _register_admin(client, db)
+        rid = self._seed_recipe(db, author_id)
+
+        # 审核只改状态、不修改内容，不应刷新"最后更新"
+        r = client.post(f"/api/admin/recipes/{rid}/audit",
+                        json={"action": "approve"},
+                        headers=_auth(admin_token))
+        assert r.status_code == 200, r.text
+        db.expire_all()
+        row = db.get(Recipe, rid)
+        assert row.status == "approved"
+        assert row.updated_at == self.OLD
