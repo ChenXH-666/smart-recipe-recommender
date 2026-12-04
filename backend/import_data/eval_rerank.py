@@ -9,7 +9,9 @@ Rerank 精排评测脚本 v6 —— 论文实验：召回模式（向量/混合/
                   hybrid_rw: 混合召回 + 查询改写（无实体词查询经 LLM 改写后双查询召回 RRF 融合）,
                   hybrid_rw_fix: 混合召回 + 查询改写 + 约束跳过（修复约束组回退）,
                   hybrid_rw_fix_rq: 混合召回 + 查询改写 + 约束跳过 + 改写式精排（精排查询=改写文本，消融对照）,
-                  hybrid_rw_fix_rqm: 混合召回 + 查询改写 + 约束跳过 + 拼接式精排（精排查询=原查询＋改写文本，生产默认全链路）}
+                  hybrid_rw_fix_rqm: 混合召回 + 查询改写 + 约束跳过 + 拼接式精排（精排查询=原查询＋改写文本，生产默认全链路）,
+                  hyde: HyDE 基线（LLM 生成假设答案 → 假设答案嵌入 → 纯向量召回 → 统一截断评测；
+                        不在默认模式内，须显式 --modes 指定）}
       α ∈ {0, 0.3, 0.5, 0.7, 1.0}，α=0 即纯召回排序基线，α=1 即纯精排消融，中间为融合。
   - 同池复用：按实际召回参数缓存有序池与菜谱快照；仅精排查询不同的模式共享召回。
   - 同分复用：按实际精排查询、有序池及文档快照缓存分数，各 α 在本地重算；
@@ -41,9 +43,14 @@ Rerank 精排评测脚本 v6 —— 论文实验：召回模式（向量/混合/
                                                               # 阶段诊断：逐条输出相关菜在通道/
                                                               # 单查询RRF/双查询融合/池/精排的名次
     python import_data/eval_rerank.py --out-prefix eval_hybrid  # 指定输出文件名前缀
+    python import_data/eval_rerank.py --split dev            # 只跑 dev 划分（条目 split 字段，缺省计 dev）
+    python import_data/eval_rerank.py --cases queries50.json --split test \
+        --modes vector,hybrid_rw_fix_rqm,hyde                # test 集一次性报告（含 HyDE 基线）
+    # 使用 --split / hyde 模式 / 外部 --cases 且未显式指定 --out-prefix 时，输出前缀
+    # 自动带运行日期与配置名（如 eval_rerank_20261202_1530_test_hyde），绝不覆盖旧存档。
 
-评测集格式（category ∈ exact/cuisine/scenario/budget）：
-    [{"category": "exact", "query": "...", "relevant_titles": ["..."]}]
+评测集格式（category ∈ exact/cuisine/scenario/budget；split ∈ dev/test，缺省计 dev）：
+    [{"category": "exact", "query": "...", "relevant_titles": ["..."], "split": "dev"}]
 
 指标：Recall@K / MRR / NDCG@K / 池命中数。K 默认取生产候选池上限
 （RAG_CHAT_MAX_DISHES），保证评测与线上链路一致。
@@ -56,6 +63,7 @@ import time
 import argparse
 import logging
 import hashlib
+import requests
 from copy import deepcopy
 from contextlib import ExitStack
 from pathlib import Path
@@ -116,6 +124,9 @@ MODE_CONFIG = {
                          "rerank_query": "rewritten"},
     "hybrid_rw_fix_rqm": {"hybrid": True, "skip_kw_constraint": True, "rewrite": True,
                           "rerank_query": "merged"},
+    # HyDE 基线：假设答案嵌入后纯向量召回；精排/融合/预算/截断与其余模式共用同一链路，
+    # 精排打分查询仍用原查询（HyDE 只替换召回文本，不改变下游评测口径）。
+    "hyde": {"hybrid": False, "hyde": True},
 }
 
 CATEGORY_CN = {
@@ -133,6 +144,7 @@ MODE_CN = {
     "hybrid_rw_fix": "混合召回+查询改写+约束跳过",
     "hybrid_rw_fix_rq": "混合召回+查询改写+约束跳过+改写式精排（对照）",
     "hybrid_rw_fix_rqm": "混合召回+查询改写+约束跳过+拼接式精排（生产默认）",
+    "hyde": "HyDE 基线（假设答案嵌入→向量召回）",
 }
 
 
@@ -177,7 +189,7 @@ def evaluate_ordering(ranked_ids: list, id2title: dict, relevant_ids: set, k: in
 # ------------------------------ 生产链路复现 ------------------------------
 
 def get_base_pool(query: str, db, hybrid: bool = False, rewritten_query: str = None,
-                  skip_kw_constraint: bool = None):
+                  skip_kw_constraint: bool = None, recall_query: str = None):
     """第一级：召回 + 去重 + 热门兜底（与生产 build_recipe_pool_context 一致）。
 
     hybrid=False 走纯向量召回（原链路）；hybrid=True 走混合召回
@@ -190,11 +202,15 @@ def get_base_pool(query: str, db, hybrid: bool = False, rewritten_query: str = N
     skip_kw_constraint 显式控制约束类查询（预算/人数）是否跳过关键词通道
     （None=读配置）；对照实验用 True/False 区分"修复前/后"，不受环境配置影响。
 
+    recall_query 非空时仅替换送入召回的文本（HyDE 假设答案）；预算提取、精排打分
+    与指标计算仍使用原 query，保证各模式下游评测口径一致。缺省 None 行为不变。
+
     返回 (pool, recipes)；pool 为召回原序的菜谱 ID 列表（不被后续排序修改）。
     """
     try:
         results = rag_search(
-            query, top_k=settings.RAG_CHAT_RECALL_K,
+            recall_query if recall_query is not None else query,
+            top_k=settings.RAG_CHAT_RECALL_K,
             filter_source_type="recipe", hybrid=hybrid,
             rewrite=False, rewritten_query=rewritten_query,
             skip_kw_constraint=skip_kw_constraint,
@@ -287,6 +303,83 @@ def finalize_pool(query: str, pool: list, recipes: dict, scores, alpha: float,
     return p[: (limit if limit is not None else settings.RAG_CHAT_MAX_DISHES)]
 
 
+# ------------------------------ HyDE 基线（假设答案召回） ------------------------------
+
+# HyDE（Hypothetical Document Embeddings）：先让 LLM 写一段"假设的菜谱库文档"，
+# 再嵌入该文档做纯向量召回，缓解口语化查询与库内文档的语义鸿沟。
+# 假设答案允许含库内不存在的菜名——它只作为检索向量使用，不进入生成上下文，
+# 也不参与忌口/预算规则；每次生成的全文均写入存档（hyde_records）以供复核。
+HYDE_SYSTEM_PROMPT = (
+    "你是菜谱知识库的文档撰写器。给定用户的做菜需求，写一段假设的菜谱库文档片段，"
+    "使其在语义上能够回答该需求：给出 1~3 道最可能符合需求的中国家常菜菜名、"
+    "主要食材、口味与做法特点，并说明适合的场景或预算。"
+    "只输出这段文档正文本身（80~200 字），不要解释、不要标题、不要列表符号。"
+    "菜名应为常见中式家常菜，允许与真实库内菜名不同。"
+)
+HYDE_TEMPERATURE = 0.2      # 与查询改写一致：稳定可复现，不做发散创作
+HYDE_MAX_TOKENS = 256
+HYDE_TIMEOUT = 30           # 假设答案比改写长，超时放宽到 30s（嵌入调用同量级）
+HYDE_MAX_CHARS = 600        # 截断上限，约束嵌入输入长度
+
+
+def _call_hyde_llm(query: str) -> str:
+    """调用 LLM 生成一段假设答案（OpenAI 兼容 /chat/completions，同步 requests）。
+
+    与查询改写/对话链路共用 LLM 配置；mimo 传 thinking.type=disabled 关闭推理链。
+    失败抛异常，由 plan_hyde 统一兜底为原查询向量召回。
+    """
+    url = settings.LLM_BASE_URL.rstrip("/") + "/chat/completions"
+    payload = {
+        "model": settings.LLM_MODEL,
+        "messages": [
+            {"role": "system", "content": HYDE_SYSTEM_PROMPT},
+            {"role": "user", "content": f"用户需求：{query}"},
+        ],
+        "temperature": HYDE_TEMPERATURE,
+        "max_tokens": HYDE_MAX_TOKENS,
+    }
+    if settings.LLM_PROVIDER == "mimo":
+        payload["thinking"] = {"type": "disabled"}
+    resp = requests.post(
+        url,
+        headers={
+            "Authorization": f"Bearer {settings.LLM_API_KEY}",
+            "Content-Type": "application/json",
+        },
+        json=payload,
+        timeout=HYDE_TIMEOUT,
+    )
+    resp.raise_for_status()
+    choices = (resp.json().get("choices") or [])
+    if not choices:
+        return ""
+    return (choices[0].get("message") or {}).get("content") or ""
+
+
+def plan_hyde(query: str) -> dict:
+    """每条查询只生成一次假设答案，所有 α 复用；失败/未配置时回退原查询向量召回。
+
+    返回记录字典（answer 为 None 表示回退），全文与耗时均入存档。
+    """
+    t0 = time.perf_counter()
+    record = {"query": query, "answer": None, "status": "", "latency_ms": 0.0}
+    if not settings.LLM_API_KEY:
+        record["status"] = "未配置 LLM Key，回退原查询向量召回"
+    else:
+        try:
+            answer = _call_hyde_llm(query).strip()[:HYDE_MAX_CHARS]
+        except Exception as exc:
+            record["status"] = f"生成失败（{type(exc).__name__}），回退原查询向量召回"
+        else:
+            if answer:
+                record["answer"] = answer
+                record["status"] = "假设答案生成成功"
+            else:
+                record["status"] = "输出为空，回退原查询向量召回"
+    record["latency_ms"] = round((time.perf_counter() - t0) * 1000, 1)
+    return record
+
+
 # ------------------------------ 阶段诊断（--diagnose） ------------------------------
 
 def _recipe_rank(results: list, rid: int) -> int:
@@ -341,7 +434,8 @@ def _vector_channel_results(vs, query: str, top_k: int) -> list:
     ]
 
 
-def run_diagnose(db, args, cases: list, id2title: dict, title2id: dict, k: int) -> None:
+def run_diagnose(db, args, cases: list, id2title: dict, title2id: dict, k: int,
+                 metadata: dict = None) -> None:
     """
     逐阶段诊断（只读）：还原每道相关菜在检索链路中的名次变化路径——
     向量/BM25 通道 → 单查询 RRF → 双查询融合（未截断全序）→ 40 池去重 →
@@ -466,15 +560,11 @@ def run_diagnose(db, args, cases: list, id2title: dict, title2id: dict, k: int) 
             )
         lines.append("")
 
-    diag_md = Path(__file__).parent / f"{args.out_prefix}_diagnose.md"
-    diag_json = Path(__file__).parent / f"{args.out_prefix}_diagnose.json"
+    diag_md, diag_json = _output_paths(args.out_prefix, diagnose=True)
     text = "\n".join(lines)
     print(text)
-    diag_md.write_text(text, encoding="utf-8")
-    diag_json.write_text(
-        json.dumps({"records": records}, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    _write_outputs(diag_md, diag_json, text,
+                   {"metadata": metadata, "records": records})
     print(f"诊断结果已保存：{diag_md}\n               {diag_json}\n")
 
 
@@ -614,11 +704,19 @@ def build_run_metadata(args, cases, modes, alphas) -> dict:
                    "rewrite": settings.LLM_MODEL, "rewrite_provider": settings.LLM_PROVIDER},
         "code_sha256": _json_hash(code_hashes),
         "code_files_sha256": code_hashes,
+        "cases_file": str(Path(args.cases)),
         "cases_file_sha256": hashlib.sha256(Path(args.cases).read_bytes()).hexdigest(),
         "cases_sha256": _json_hash(cases),
+        "split": args.split,
+        "out_prefix": args.out_prefix,
         "k": args.k, "alphas": alphas, "modes": modes,
         "mode_config": {mode: deepcopy(MODE_CONFIG[mode]) for mode in modes},
         "diagnose": args.diagnose,
+        **({"hyde": {"system_prompt": HYDE_SYSTEM_PROMPT,
+                     "temperature": HYDE_TEMPERATURE,
+                     "max_tokens": HYDE_MAX_TOKENS,
+                     "timeout_s": HYDE_TIMEOUT,
+                     "max_chars": HYDE_MAX_CHARS}} if "hyde" in modes else {}),
     }
 
 
@@ -687,6 +785,9 @@ def load_cases(path: Path) -> list:
 def main():
     parser = argparse.ArgumentParser(description="混合召回 + Rerank 精排论文评测（召回模式 × α 扫描）")
     parser.add_argument("--cases", type=str, default=str(DEFAULT_CASES))
+    parser.add_argument("--split", type=str, choices=["all", "dev", "test"], default="all",
+                        help="按条目 split 字段过滤查询集（dev/test 划分；未标注 split 的条目计为 dev；"
+                             "默认 all 不过滤，行为与原版本一致）")
     parser.add_argument("--dump-titles", action="store_true")
     parser.add_argument("-k", type=int, default=settings.RAG_CHAT_MAX_DISHES)
     parser.add_argument("--alphas", type=str, default=",".join(str(a) for a in DEFAULT_ALPHAS),
@@ -696,10 +797,12 @@ def main():
                              "hybrid_fix=混合+约束跳过，hybrid_rw=混合+查询改写，"
                              "hybrid_rw_fix=混合+查询改写+约束跳过，"
                              "hybrid_rw_fix_rq=精排查询取改写文本，"
-                             "hybrid_rw_fix_rqm=精排查询取原查询＋改写文本；默认全模式）")
-    parser.add_argument("--out-prefix", type=str, default="eval_rerank",
+                             "hybrid_rw_fix_rqm=精排查询取原查询＋改写文本，"
+                             "hyde=HyDE 假设答案向量召回基线；默认全模式，不含 hyde）")
+    parser.add_argument("--out-prefix", type=str, default=None,
                         help="结果文件名前缀（约束修复实验建议 eval_constraint，"
-                             "改写实验建议 eval_rewrite，避免覆盖旧结果）")
+                             "改写实验建议 eval_rewrite，避免覆盖旧结果）；缺省时：默认参数运行沿用 "
+                             "eval_rerank，使用 --split/hyde/外部 --cases 时自动带运行日期与配置名")
     parser.add_argument("--diagnose", action="store_true",
                         help="阶段诊断模式：逐条输出相关菜在通道/单查询RRF/双查询融合/池/精排各阶段的"
                              "名次，落盘 {out_prefix}_diagnose.md/.json（不含指标汇总）")
@@ -718,15 +821,37 @@ def main():
     for m in modes:
         if m not in MODE_CN:
             parser.error(f"未知召回模式：{m}（可选 vector / hybrid / hybrid_fix / "
-                         f"hybrid_rw / hybrid_rw_fix / hybrid_rw_fix_rq / hybrid_rw_fix_rqm）")
+                         f"hybrid_rw / hybrid_rw_fix / hybrid_rw_fix_rq / hybrid_rw_fix_rqm / hyde）")
 
-    try:
-        ensure_new_output_prefix(args.out_prefix)
-    except FileExistsError as exc:
-        parser.error(str(exc))
+    # 输出前缀：默认参数运行沿用 eval_rerank（行为不变）；启用 S7 新特性
+    # （dev/test 划分、HyDE 基线、外部查询集）且未显式指定前缀时，自动带运行日期与配置名。
+    external_cases = Path(args.cases).resolve() != DEFAULT_CASES.resolve()
+    if args.out_prefix is None:
+        if args.split != "all" or "hyde" in modes or external_cases:
+            parts = ["eval_rerank", datetime.now().strftime("%Y%m%d_%H%M")]
+            if args.split != "all":
+                parts.append(args.split)
+            if "hyde" in modes:
+                parts.append("hyde")
+            if external_cases:
+                parts.append("extcases")
+            args.out_prefix = "_".join(parts)
+        else:
+            args.out_prefix = "eval_rerank"
+
+    if not args.dump_titles:
+        try:
+            ensure_new_output_prefix(args.out_prefix)
+        except FileExistsError as exc:
+            parser.error(str(exc))
     result_md, result_json = _output_paths(args.out_prefix)
     if not args.dump_titles:
         cases = load_cases(Path(args.cases))
+        if args.split != "all":
+            cases = [c for c in cases if c.get("split", "dev") == args.split]
+            if not cases:
+                parser.error(f"--split {args.split} 过滤后无查询"
+                             f"（未标注 split 的条目计为 dev；请检查评测集文件）")
         metadata = build_run_metadata(args, cases, modes, alphas)
 
     db = SessionLocal()
@@ -760,6 +885,8 @@ def main():
         pool_hit_queries = {m: set() for m in modes}
         rw_records = []        # 查询改写记录：触发与否 / 改写文本 / LLM 耗时
         need_rewrite = any(MODE_CONFIG[m].get("rewrite") for m in modes)
+        hyde_records = []      # HyDE 假设答案记录：全文 / 状态 / LLM 耗时（每次生成均入存档）
+        need_hyde = "hyde" in modes
 
         for case in cases:
             query = case["query"]
@@ -792,16 +919,29 @@ def main():
                     "latency_ms": round(elapsed_ms, 1),
                 })
 
+            # HyDE：每条查询只生成一次假设答案，所有 α 复用；失败回退原查询向量召回
+            hyde_record = None
+            if need_hyde:
+                hyde_record = plan_hyde(query)
+                hyde_record["category"] = category
+                hyde_records.append(hyde_record)
+
             # 同分复用：每个召回模式各取一次召回池与精排分数，各 α 本地重算；
             # 候选池与其他模式完全相同时复用同一份精排结果（如约束跳过模式与
             # 纯向量模式在约束类查询上池一致），消除精排 API 抖动对对照的干扰
             for mode in modes:
                 cfg = MODE_CONFIG[mode]
+                # HyDE 模式：召回文本替换为假设答案（生成失败/回退时用原查询）；
+                # 其余模式召回文本即原查询，行为不变。
+                recall_query = None
+                if cfg.get("hyde") and hyde_record and hyde_record["answer"]:
+                    recall_query = hyde_record["answer"]
                 pool, recipes = get_base_pool(
                     query, db,
                     hybrid=cfg["hybrid"],
                     rewritten_query=(rewritten if cfg.get("rewrite") else None),
                     skip_kw_constraint=cfg.get("skip_kw_constraint"),
+                    recall_query=recall_query,
                 )
                 if set(pool) & relevant_ids:
                     pool_hit_queries[mode].add(query)
@@ -862,6 +1002,9 @@ def main():
               f"{REWRITE_MIN_ENTITY_LEN} 字以上连续命中）。",
             f"融合公式：最终分 = α×精排分 + (1−α)×召回位置分。",
         ]
+        if args.split != "all" or external_cases:
+            md.insert(3, f"查询集划分：--split {args.split}（未标注 split 的条目计为 dev）；"
+                         f"评测集文件：{Path(args.cases).name}。")
         if any("_fix" in m for m in modes):
             md.append(
                 "约束跳过（修复）：含预算金额/用餐人数的查询（"
@@ -874,6 +1017,12 @@ def main():
                 "改写式精排（场景查询修复）：改写生效时精排打分查询取改写文本（_rq）或"
                 "「原查询＋改写文本」拼接（_rqm）而非原查询（未触发/回退仍用原查询）"
                 "——口语化原查询会让交叉编码给相关菜低分、压出前 K（RAG_RERANK_QUERY_REWRITE）。"
+            )
+        if "hyde" in modes:
+            md.append(
+                "HyDE 基线：LLM 生成假设答案（temperature=0.2，每次生成全文见 JSON 存档 "
+                "hyde_records）→ 假设答案嵌入 → 纯向量召回；精排打分查询仍用原查询，"
+                "融合/预算/截断与其余模式共用同一链路。生成失败或未配置 Key 时回退原查询向量召回。"
             )
         md += [
             "",
@@ -948,14 +1097,38 @@ def main():
             md.append("（本次未包含 hybrid_rw 模式，无查询改写记录）")
         md.append("")
 
+        # ---- HyDE 假设答案记录（hyde 模式；全文入 JSON 存档，MD 仅截断显示） ----
+        if need_hyde:
+            md += ["## 8. HyDE 假设答案记录", ""]
+            ok = [r for r in hyde_records if r["answer"]]
+            lat = [r["latency_ms"] for r in ok]
+            md.append(
+                f"- 假设答案生成成功 {len(ok)}/{len(hyde_records)} 条，"
+                f"其余回退原查询向量召回；每次生成的假设答案全文均写入 JSON 存档 hyde_records。"
+            )
+            if lat:
+                md.append(
+                    f"- 假设答案 LLM 调用耗时（仅成功条数）：平均 {sum(lat) / len(lat):.0f} ms，"
+                    f"区间 {min(lat):.0f}~{max(lat):.0f} ms。"
+                )
+            md += ["", "| 查询 | 类型 | 结果 | 假设答案（前 80 字，全文见 JSON） | LLM 耗时(ms) |",
+                   "|---|---|---|---|---|"]
+            for r in hyde_records:
+                shown = (r["answer"] or "—").replace("\n", " ")
+                if len(shown) > 80:
+                    shown = shown[:80] + "…"
+                md.append(
+                    f"| {r['query']} | {r['category']} | {r['status']} | {shown} | "
+                    f"{r['latency_ms']:.0f} |"
+                )
+            md.append("")
+
         text = "\n".join(md)
         print(text)
-        result_md.write_text(text, encoding="utf-8")
-        result_json.write_text(
-            json.dumps({"rows": all_rows, "rewrite_records": rw_records},
-                       ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        payload = {"metadata": metadata, "rows": all_rows, "rewrite_records": rw_records}
+        if need_hyde:
+            payload["hyde_records"] = hyde_records
+        _write_outputs(result_md, result_json, text, payload)
         print(f"结果已保存：{result_md}\n               {result_json}\n")
     finally:
         db.close()
