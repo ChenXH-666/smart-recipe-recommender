@@ -107,27 +107,35 @@ backend/import_data/bench_*.md
 backend/import_data/bench_*.json
 
 # ============================================================
-# 毕业设计文档 / 内部文档 —— 不应上传到公开仓库
+# Academic / internal documents — must not be published
 # ============================================================
-# 毕业论文、开题报告、任务书等 Word/PDF 文档
+# Word / PDF academic documents
 *.doc
 *.docx
 *.pdf
-# 项目内的毕设文稿（含已被历史版本跟踪的，需 git rm --cached 解除跟踪）
-开题.md
-*毕业论文*
+# Generic filename guards for academic documents
+*论文*
+*毕业设计*
+*开题*
+*答辩*
 *任务书*
-# 内部测试报告/开发文档
+*终审*
+启动.txt
+# Internal reports / planning documents
 docs/
+实施规划-*.md
 
-# 调试/临时脚本（含硬编码测试凭据）
+# Debug / temporary scripts
 screenshot_profile.py
 screenshot_*.png
 
+# Internal TODO notes
 检索优化待办.md
 模型分工待办.md
 
-# 终审
-终审.md
-一轮终审.md
-启动.txt
+# Evaluation experiment code and data (not published)
+backend/import_data/eval_*.py
+backend/import_data/eval_*cases*.json
+backend/import_data/eval_*cases*.md
+backend/import_data/eval_*.log
+backend/import_data/bench_*.py
