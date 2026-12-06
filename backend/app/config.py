@@ -12,7 +12,9 @@
   - 混合检索：向量 + BM25 双路召回与 RRF 融合、约束类查询跳过关键词通道
   - Rerank 精排：两阶段检索第二级、分数融合权重 α
   - 查询改写：无实体词查询的 LLM 改写、校验与超时回退
-各默认值为本项目推荐配置，其评测依据见 PRD.md（检索质量与性能）与论文 6.4 节。
+  - 意图分流：检索推荐 / 烹饪知识 / 无关越界三通道与锚点校验
+  - 知识通道联网增强：Tavily 检索开关、额度口径与证据筛选/压缩预算
+各默认值为本项目推荐配置，其评测依据见 PRD.md（检索质量与性能）。
 """
 
 import os
@@ -163,8 +165,48 @@ class Settings(BaseSettings):
     # 精排打分查询：改写生效时用「原查询＋改写文本」拼接打分（未触发/回退仍用原查询）。
     # 口语化原查询会让交叉编码对相关菜给低分、压出前 K（阶段诊断：相关菜 西红柿炒鸡蛋
     # 精排分 0.57→0.97、终序 19→3）；只用改写文本则精排被聚焦的菜名主导、类别覆盖受损
-    # （单变量对照中类别组 MRR 0.583→0.500，见论文 6.4.5 节③）；关闭则维持旧行为
+    # （单变量对照中类别组 MRR 0.583→0.500）；关闭则维持旧行为
     RAG_RERANK_QUERY_REWRITE: bool = True
+
+    # 意图分流（CAP-001）：生成前把用户问题分为检索推荐型 / 烹饪知识型 / 无关越界型，
+    # 各走独立系统提示词通道。背景见问题报告（做菜问题能力边界）：
+    # 失败补救、状态判断、原理、技巧、食材替代类问题与做菜高度相关，但菜谱库只有
+    # 正常做法，走检索通道会被"只能按资料回答"的硬约束逼成拒答或硬答。
+    # 关闭 AI_INTENT_ENABLED 即完全恢复旧行为（单一 SYSTEM_PROMPT + 全量检索）。
+    AI_INTENT_ENABLED: bool = True
+    # 阶段 2：用一次 LLM 调用合并"意图分类 + 查询改写"（默认关闭，仅用规则分类）。
+    # 开启后检索型问题的改写由同一次调用产出，不额外增加 LLM 调用次数；
+    # 关闭则规则分类零额外开销，检索链路与旧版完全一致。
+    AI_INTENT_LLM_ENABLED: bool = False
+    AI_INTENT_LLM_TIMEOUT: int = 10          # 合并分类调用超时（秒），与改写超时同量级
+    # 阶段 3（可选）：知识型分类后做一次锚点检索，若库内心得高分覆盖问题则
+    # 升级回检索通道；锚点结果不注入上下文，避免主题锚点被误当事实依据。
+    AI_INTENT_ANCHOR_RECALL: bool = False
+    AI_INTENT_ANCHOR_THRESHOLD: float = 0.75  # 心得锚点升级阈值（rerank 分，待评测标定）
+
+    # 知识通道联网增强（CAP-001-WEB）：仅烹饪知识型问题触发 Tavily 检索，为通用知识
+    # 答案补充带来源编号的网络证据；检索推荐型 / 无关越界型 / use_rag=False 基线
+    # 一律不触发。任何环节失败（无 Key / 超时 / 空结果 / 精排异常）自动降级为
+    # 纯知识通道，回答不中断。方案见《实施规划-CAP-001知识通道联网增强Tavily.md》。
+    # 额度口径：Tavily 一次 /search 调用返回多条网页结果、只扣 1 次额度
+    # （与按"关键词×插件次数"计费的内置联网不同），1000 次/月 ≈ 1000 次知识型问答。
+    AI_KNOWLEDGE_WEB_SEARCH_ENABLED: bool = False   # 总开关，关闭即纯知识通道
+    TAVILY_API_KEY: str = ""                        # 必须通过 .env 注入，禁止硬编码
+    TAVILY_API_URL: str = "https://api.tavily.com/search"
+    AI_WEB_SEARCH_TIMEOUT: int = 10                 # 搜索请求超时（秒）
+    AI_WEB_SEARCH_MAX_RESULTS: int = 10             # 一次调用召回条数（仍只扣 1 次额度）
+    AI_WEB_SEARCH_KEEP_RESULTS: int = 5             # 过滤/精排后注入条数上限
+    AI_WEB_SEARCH_MIN_SCORE: float = 0.2            # Tavily 相关性分过滤阈值（冒烟标定）
+    # 短内容过滤：正文低于绝对下限直接剔除；介于放宽门槛与标准门槛之间时，
+    # 仅保留 Tavily score >= AI_WEB_SEARCH_HIGH_SCORE_RELAX 的高分短答案
+    # （冒烟中 77 字 score=0.733 的百度健康答案曾被 80 字硬编码门槛误杀）
+    AI_WEB_SEARCH_MIN_CONTENT_CHARS: int = 80       # 标准短内容长度门槛（字符）
+    AI_WEB_SEARCH_MIN_CONTENT_CHARS_HIGH_SCORE: int = 60  # 高分短答案的放宽门槛
+    AI_WEB_SEARCH_HIGH_SCORE_RELAX: float = 0.7     # 触发短内容放宽的相关性分阈值
+    AI_WEB_SEARCH_MAX_PER_DOMAIN: int = 1           # 同一注册域名最多保留条数（来源多样性）
+    AI_WEB_SEARCH_RERANK_ENABLED: bool = True       # 网络证据精排；失败回退 Tavily 原序
+    AI_WEB_SEARCH_MAX_CHARS_PER_RESULT: int = 400   # 单条证据压缩预算（字符）
+    AI_WEB_SEARCH_MAX_TOTAL_CHARS: int = 2500       # 全部证据注入总量预算（字符）
 
     @property
     def rerank_api_key(self) -> str:

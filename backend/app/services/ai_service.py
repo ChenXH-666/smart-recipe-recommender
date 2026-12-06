@@ -2,7 +2,7 @@
 AI 对话引擎 —— LLM 调用、流式对话、对话记忆管理
 
 ============================================================================
-                    AI 服务架构设计说明（面向答辩）
+                    AI 服务架构设计说明
 ============================================================================
 
 本系统 AI 服务采用 LangChain 框架，实现以下核心功能：
@@ -46,7 +46,19 @@ from langchain_classic.memory import ConversationBufferMemory
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.config import get_settings
-from app.services.rag_service import rag_search, build_recipe_pool_context
+from app.services.intent_service import (
+    INTENT_KNOWLEDGE,
+    INTENT_OFFTOPIC,
+    INTENT_RETRIEVAL,
+    classify_intent_rule,
+)
+from app.services.rag_service import (
+    analyze_query,
+    build_recipe_pool_context,
+    knowledge_anchor_hit,
+    rag_search,
+)
+from app.services.web_search_service import search_cooking_knowledge
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -193,6 +205,46 @@ SYSTEM_PROMPT = """你是"食慧家"智能菜谱推荐助手，只推荐系统�
 - 以友好、热情的语气与用户交流"""
 
 
+# 烹饪知识通道提示词（CAP-001）—— 与 SYSTEM_PROMPT 物理隔离、完全静态。
+# 失败补救/状态判断/原理/技巧/食材替代类问题在库内没有事实依据，若沿用
+# "只能按参考资料回答"的硬约束会被逼成拒答或拿主题相关菜硬答；本提示词
+# 允许使用通用烹饪知识，同时禁止伪装成库内检索结果。
+KNOWLEDGE_PROMPT = """你是"食慧家"烹饪知识解答助手。当前问题属于通用烹饪知识
+（失败补救、状态判断、原理、技巧、食材替代），不依赖菜谱库。
+
+【允许】
+- 基于通用烹饪知识，直接给出原理、补救方法、判断标准和
+  可操作的步骤与注意事项。
+- 回答使用中文，简洁实用，条理清晰，语气友好。
+
+【禁止】
+- 不得编造或引用"本菜谱库/参考资料"中的菜名、价格、评分、链接；
+- 不得把通用知识伪装成本库检索结果；
+- 若用户同时要求推荐菜谱/搭配/预算，先回答知识问题，
+  再引导其提供预算/人数/口味，由系统另行推荐；
+- 涉及食品安全（变质、过敏原、中毒风险）时给保守建议，
+  存在疑虑时建议停止食用。"""
+
+
+# 知识通道联网增强规则（CAP-001-WEB）—— 拼接在 KNOWLEDGE_PROMPT 之后构成
+# KNOWLEDGE_WEB_PROMPT。两段均为静态文本、无动态插值，仍然满足提示词缓存
+# 对稳定前缀的要求；网络证据一律放在用户消息尾部。
+KNOWLEDGE_WEB_RULES = """【联网资料使用规则】
+- 用户消息末尾可能附有"网络检索资料"，含来源编号与链接；回答时可结合这些资料，
+  在相应结论后用 [1][2] 标注来源编号，结尾列出对应链接。
+- 网络资料仅作参考，须与通用烹饪知识交叉印证；资料相互矛盾时说明分歧。
+- 资料未覆盖或证据不足时，如实说明"现有资料不足以确认"，不得硬凑。
+- 食品安全（变质、过敏原、中毒风险）仍给保守建议，不因网络说法放松。
+- 不得把网络资料表述为"本菜谱库/本地检索结果"。"""
+
+KNOWLEDGE_WEB_PROMPT = KNOWLEDGE_PROMPT + "\n\n" + KNOWLEDGE_WEB_RULES
+
+
+# 无关越界通道固定文案（CAP-001）—— 直接返回，不检索、不调用 LLM。
+OFFTOPIC_REPLY = """我是"食慧家"智能菜谱助手，主要帮你解决菜谱推荐、烹饪技巧和膳食搭配的问题。
+这个问题我帮不上忙，不过你可以问我：今天吃什么、某道菜怎么做、预算内怎么搭配～"""
+
+
 def _build_context_from_rag(search_results: List[Dict]) -> str:
     """将 RAG 检索结果拼装为 LLM context 文本"""
     if not search_results:
@@ -221,43 +273,101 @@ async def chat_stream(
         阶段状态，供前端等待提示，不进入回答正文
       - {"type": "chunk", "text": "..."} 正文增量
 
-    执行流程：
+    执行流程（CAP-001 意图分流）：
+      0. 生成前分类：检索推荐型 / 烹饪知识型 / 无关越界型（规则先行，
+         可选 LLM 合并分类；分类失败一律回退检索型）
       1. 获取 LLM 实例和对话记忆
-      2. （可选）RAG 检索相关菜谱，按菜谱去重 + 剔除用户忌口后构建候选池上下文
-      3. 构建消息列表：[SystemPrompt(静态前缀) + 历史消息(最近10轮) + 当前用户消息(含上下文尾部)]
+      2. 检索型：RAG 检索相关菜谱，按菜谱去重 + 剔除用户忌口后构建候选池上下文；
+         知识型：跳过检索，改用 KNOWLEDGE_PROMPT，开启联网增强时先检索 Tavily
+         并把带来源编号的证据拼到用户消息尾部（失败自动降级）；
+         无关型：固定文案直接返回
+      3. 构建消息列表：[系统提示词(静态前缀) + 历史消息(最近10轮) + 当前用户消息]
       4. 调用 llm.astream() 流式生成，逐 token yield
       5. 流式结束后，将完整对话保存到 memory
 
     设计考量：
+      - 三类通道使用彼此独立的静态提示词，禁止在同一段提示词里写条件分支，
+        否则"只能按资料回答"与"可用通用知识回答"两条矛盾指令会让行为漂移
       - 只保留最近 10 条历史消息（约 5 轮问答），避免 context 窗口溢出和 token 浪费
       - 系统提示词保持静态稳定前缀以便提示词缓存命中；动态内容放用户消息尾部
       - RAG 失败不影响主流程，降级为纯 LLM 回答
-      - RAG 检索（含同步 Embedding/Rerank HTTP 调用）经 asyncio.to_thread 放入
-        线程池执行，不阻塞事件循环，检索期间其他接口正常服务
+      - RAG 检索（含同步 Embedding/Rerank/分类 HTTP 调用）经 asyncio.to_thread
+        放入线程池执行，不阻塞事件循环，检索期间其他接口正常服务
       - restriction_set：当前用户忌口标签集合，RAG 候选会先被程序剔除触忌口的菜谱
       - db：用于加载候选菜谱与忌口过滤；为空时退回旧的分块拼接逻辑
       - 流式输出时逐字符 yield，前端实现打字机效果
     """
-    llm = _get_llm()
     memory = _get_or_create_memory(conversation_id)
+
+    # ---- 0) 意图分流（CAP-001）----
+    # 仅在 RAG 对话链路启用；关闭 AI_INTENT_ENABLED 即完全回到旧行为。
+    # 阶段 2 的 LLM 分类是同步 HTTP 调用，必须放入线程池，避免阻塞事件循环。
+    intent = INTENT_RETRIEVAL
+    rewritten_query = None
+    rewrite_precomputed = False
+    if use_rag and settings.AI_INTENT_ENABLED:
+        try:
+            if settings.AI_INTENT_LLM_ENABLED:
+                intent, rewritten_query = await asyncio.to_thread(analyze_query, message)
+                # LLM 已顺带完成改写分析：检索型直接复用结果（None 也代表"无需改写"），
+                # 避免 build_recipe_pool_context 内部再次调用改写 LLM
+                rewrite_precomputed = intent == INTENT_RETRIEVAL
+            else:
+                intent = classify_intent_rule(message)
+            logger.debug(f"意图分类：{message} → {intent}")
+        except Exception as e:
+            # 分类器异常必须保守回退检索通道，保证旧行为不退化
+            logger.warning(f"意图分类失败，回退检索通道: {e}")
+            intent, rewritten_query, rewrite_precomputed = INTENT_RETRIEVAL, None, False
+
+        # 阶段 3（可选）：知识型再做一次锚点检索，库内确有高分心得覆盖则升级回检索
+        if intent == INTENT_KNOWLEDGE and settings.AI_INTENT_ANCHOR_RECALL:
+            try:
+                if await asyncio.to_thread(knowledge_anchor_hit, message):
+                    logger.info(f"知识锚点命中库内心得，升级回检索通道：{message}")
+                    intent, rewritten_query, rewrite_precomputed = INTENT_RETRIEVAL, None, False
+            except Exception as e:
+                logger.warning(f"知识锚点校验异常，保持知识通道: {e}")
+
+    # 无关越界：固定文案直接返回，不检索、不调 LLM（不占用 Embedding/LLM 额度）
+    if intent == INTENT_OFFTOPIC:
+        memory.chat_memory.add_user_message(message)
+        memory.chat_memory.add_ai_message(OFFTOPIC_REPLY)
+        yield {"type": "chunk", "text": OFFTOPIC_REPLY}
+        return
+
+    knowledge_mode = intent == INTENT_KNOWLEDGE
+
+    # 知识通道联网增强（CAP-001-WEB）—— 仅知识型、总开关开启且已配置 Key 时触发；
+    # 检索推荐型 / 无关越界型 / use_rag=False 基线一律不进入（通道隔离）。
+    # 同步 HTTP（Tavily 搜索 + 精排）放入线程池，不阻塞事件循环。
+    knowledge_evidence = ""
+    if knowledge_mode and settings.AI_KNOWLEDGE_WEB_SEARCH_ENABLED and settings.TAVILY_API_KEY:
+        yield {"type": "stage", "stage": "web_search", "text": "正在检索网络资料…"}
+        knowledge_evidence = await asyncio.to_thread(
+            search_cooking_knowledge, message
+        ) or ""
 
     # RAG 检索 —— 召回较多候选，按菜谱去重并剔除用户忌口后，输出紧凑候选池
     # ⚠ build_recipe_pool_context 内部含同步 HTTP 调用（查询改写 10s + Embedding 最长 30s +
     #   Rerank 10s），直接在事件循环里执行会阻塞全站所有请求数十秒；用 asyncio.to_thread
     #   放入线程池执行，期间其他用户的请求正常处理。db 会话在工作线程中独占使用
     #   （事件循环线程此期间不触碰该会话），符合 SQLAlchemy 单线程会话约束。
+    # 知识型问题跳过候选池检索：库内只有正常做法，主题锚点会被误当事实依据。
     context = ""
-    if use_rag:
+    if use_rag and not knowledge_mode:
         # 检索阶段状态先于阻塞的线程池调用产出，前端可立即显示"正在召回…"
         yield {"type": "stage", "stage": "retrieve", "text": "正在从菜谱库召回相关菜谱…"}
-    if use_rag and db is not None:
+    if use_rag and not knowledge_mode and db is not None:
         context = await asyncio.to_thread(
             build_recipe_pool_context,
             db,
             message,
             restriction_set=restriction_set,
+            rewritten_query=rewritten_query,
+            rewrite_precomputed=rewrite_precomputed,
         )
-    elif use_rag:
+    elif use_rag and not knowledge_mode:
         # 兜底：无 db 时退回旧的分块拼接（仅测试/异常场景），同样放入线程池
         search_results = await asyncio.to_thread(
             rag_search, message, top_k=settings.RAG_TOP_K * 2
@@ -267,13 +377,17 @@ async def chat_stream(
     # 构建消息列表 —— 缓存友好顺序：
     #   系统提示词（完全静态、稳定前缀）→ 历史 → 动态内容（RAG 上下文 + 用户问题）
     #   动态内容全部放末尾，保证稳定前缀逐字节一致，最大化提示词缓存命中率
-    messages = [SystemMessage(content=SYSTEM_PROMPT)]
+    if knowledge_mode:
+        system_prompt = KNOWLEDGE_WEB_PROMPT if knowledge_evidence else KNOWLEDGE_PROMPT
+    else:
+        system_prompt = SYSTEM_PROMPT
+    messages = [SystemMessage(content=system_prompt)]
 
     # 添加历史对话（截断最近 10 条消息，避免 token 浪费）
     history = memory.chat_memory.messages
     messages.extend(history[-10:])
 
-    # 当前用户消息；RAG 上下文并入用户消息尾部（若检索到结果）
+    # 当前用户消息；RAG 上下文 / 网络证据并入用户消息尾部（若有）
     user_content = message
     if context:
         user_content = (
@@ -282,9 +396,16 @@ async def chat_stream(
             f"{context}\n\n"
             f"用户问题：{message}"
         )
+    elif knowledge_evidence:
+        user_content = (
+            f"{message}\n\n"
+            "网络检索资料（供参考，结论需标注来源编号）：\n"
+            f"{knowledge_evidence}"
+        )
     messages.append(HumanMessage(content=user_content))
 
-    # 流式输出
+    # 流式输出（无关越界已在上面直接返回，不构造/调用 LLM 客户端）
+    llm = _get_llm()
     full_response = ""
     yield {"type": "stage", "stage": "generate", "text": "正在生成回答…"}
     try:

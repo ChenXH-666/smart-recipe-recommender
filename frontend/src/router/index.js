@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 /**
- * 路由表设计说明（答辩用）
+ * 路由表设计说明
  * ========================
  * 系统路由分为四大模块，按业务边界清晰划分：
  *

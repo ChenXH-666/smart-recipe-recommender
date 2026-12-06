@@ -70,7 +70,7 @@
             <el-button link type="primary" @click="$router.push('/login')">立即登录</el-button>
           </div>
         </div>
-        <p class="copyright">智能菜谱推荐系统 © {{ new Date().getFullYear() }} 毕业设计项目</p>
+        <p class="copyright">智能菜谱推荐系统 © {{ new Date().getFullYear() }}</p>
       </div>
     </div>
   </div>

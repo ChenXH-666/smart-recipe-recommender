@@ -2,7 +2,7 @@
 RAG (Retrieval-Augmented Generation) 服务 —— 向量构建、混合检索、向量同步
 
 ============================================================================
-                      RAG 架构设计说明（面向答辩）
+                      RAG 架构设计说明
 ============================================================================
 
 本系统的 RAG 实现采用"混合召回 + 两阶段检索 + LLM 增强"架构：
@@ -86,7 +86,7 @@ import math
 import logging
 import threading
 import requests
-from typing import List, Dict, Optional, Iterable
+from typing import List, Dict, Optional, Tuple, Iterable
 
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_core.embeddings import Embeddings
@@ -95,6 +95,13 @@ import chromadb
 from chromadb.config import Settings as ChromaSettings
 
 from app.config import get_settings
+from app.services.intent_service import (
+    INTENT_KNOWLEDGE,
+    INTENT_RETRIEVAL,
+    VALID_INTENTS,
+    classify_intent_rule,
+    has_retrieval_demand,
+)
 from app.utils.text_match import keyword_match_score, tokenize_query
 
 logger = logging.getLogger(__name__)
@@ -773,7 +780,7 @@ _REWRITE_MAX_CHARS = 80
 
 # 改写提示词 —— 目标是"检索表达"而非回答：聚焦具体菜名、保留约束、控制长度。
 # 并列菜名过多会分散 embedding/BM25 权重（诊断：4 菜名并列时相关菜在改写路召回仅 21 名，
-# 融合后被挤出候选池）；对照 1~2 与 2~4 两档聚焦程度后采用 1~2（消融见论文 6.4.5 节④）
+# 融合后被挤出候选池）；对照 1~2 与 2~4 两档聚焦程度后采用 1~2（消融对照见评测记录）
 _REWRITE_SYSTEM_PROMPT = (
     "你是菜谱检索系统的查询改写助手。用户会给你一句口语化的找菜需求（通常不含具体菜名），"
     "请把它改写为一条以具体菜名为主的检索短语句：聚焦 1~2 个中国家庭常见、菜谱库中很可能"
@@ -911,6 +918,143 @@ def plan_query_rewrite(query: str) -> Optional[str]:
         return None
 
 
+# ============================================================================
+# 意图分类与查询改写合并（CAP-001 阶段 2）
+# ============================================================================
+
+# 合并分析提示词 —— 完全静态，保证提示词缓存命中；动态问题放用户消息。
+# 一次调用同时产出意图与改写，避免"分类一次 + 改写一次"的双倍 LLM 开销。
+_INTENT_ANALYZE_SYSTEM_PROMPT = (
+    "你是菜谱系统的查询分析器。请判断用户问题属于哪一类，并在需要时给出检索改写。\n"
+    "分类定义：\n"
+    "- retrieval：答案事实依据必须来自菜谱库（查菜名/做法、推荐菜品、预算菜单、膳食搭配）；\n"
+    "- knowledge：与做菜相关，但问的是失败补救、状态判断、原理原因、烹饪技巧、食材替代等"
+    "通用烹饪知识，菜谱库中没有对应知识；\n"
+    "- offtopic：与做菜无关。\n"
+    "判定规则：\n"
+    "1. 含推荐、几道、菜谱、菜单、预算、搭配、吃什么、怎么做、做法、正宗等诉求 → retrieval"
+    "（否决优先，即使同时问知识）；\n"
+    "2. 问补救、状态、原理、技巧、替代，且不含上述诉求 → knowledge；\n"
+    "3. 与做菜完全无关 → offtopic。\n"
+    "改写规则（仅 retrieval 且原问题不含具体菜名时需要）：改写为一条以 1~2 个中国家庭常见、"
+    "菜谱库中很可能存在的具体菜名或主食材为主的检索短句，保留预算金额、人数等约束，"
+    "不超过 60 字，不要解释。\n"
+    '只输出严格 JSON，不要输出其他文字：{"intent":"retrieval|knowledge|offtopic",'
+    '"rewrite":"检索短句或null"}'
+)
+
+
+def _call_analyze_llm(query: str) -> str:
+    """
+    调用 LLM 完成一次合并分析（意图分类 + 可选改写），同步 requests 调用。
+
+    复用查询改写的 LLM 配置与容错模式；mimo 需传 thinking.type=disabled。
+    失败抛异常，由 analyze_query 统一兜底。
+    """
+    url = settings.LLM_BASE_URL.rstrip("/") + "/chat/completions"
+    payload = {
+        "model": settings.LLM_MODEL,
+        "messages": [
+            {"role": "system", "content": _INTENT_ANALYZE_SYSTEM_PROMPT},
+            {"role": "user", "content": f"用户问题：{query}"},
+        ],
+        "temperature": 0.1,   # 分类/改写要稳定可复现
+        "max_tokens": 160,
+    }
+    if settings.LLM_PROVIDER == "mimo":
+        payload["thinking"] = {"type": "disabled"}
+    resp = requests.post(
+        url,
+        headers={
+            "Authorization": f"Bearer {settings.LLM_API_KEY}",
+            "Content-Type": "application/json",
+        },
+        json=payload,
+        timeout=settings.AI_INTENT_LLM_TIMEOUT,
+    )
+    resp.raise_for_status()
+    choices = (resp.json().get("choices") or [])
+    if not choices:
+        return ""
+    return (choices[0].get("message") or {}).get("content") or ""
+
+
+def _parse_analyze_output(raw: str) -> Optional[Tuple[str, Optional[str]]]:
+    """解析合并分析输出；JSON 非法、intent 非三值之一、rewrite 类型错误 → None"""
+    text = re.sub(r"^```(?:json)?|```$", "", (raw or "").strip(), flags=re.MULTILINE).strip()
+    match = re.search(r"\{.*\}", text, re.DOTALL)
+    if not match:
+        return None
+    try:
+        data = json.loads(match.group(0))
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    intent = data.get("intent")
+    if not isinstance(intent, str) or intent not in VALID_INTENTS:
+        return None
+    rewrite = data.get("rewrite")
+    if rewrite is not None and not isinstance(rewrite, str):
+        rewrite = None
+    return intent, rewrite
+
+
+def analyze_query(query: str) -> Tuple[str, Optional[str]]:
+    """
+    合并意图分类与查询改写（CAP-001 阶段 2）：返回 (intent, rewritten_query)。
+
+    与 plan_query_rewrite 的区别：本函数无论问题是否含库内实体词都要分类，
+    因此总会产生一次 LLM 调用；但只有 retrieval 且原问题不含实体词时才采纳
+    改写（保持旧改写触发条件，避免无谓改写影响检索质量）。
+
+    契约与回退（与实施规划 §4.3 一致）：
+      - 输出须为严格 JSON；解析失败 / intent 非法 / 超时 / 网络异常
+        → ("retrieval", None)，走旧检索链路；
+      - retrieval 的改写仍须通过 _validate_rewrite（库内真实菜名、预算金额），
+        否则丢弃改写、保留原查询；
+      - LLM 判 knowledge 但规则判定含推荐诉求 → 以规则为准回到 retrieval
+        （混合意图保护），并按旧逻辑补一次 query rewrite；
+      - 未配置 LLM_API_KEY 时不发请求，退回规则分类（阶段 1 信号不丢失）。
+    """
+    if not query or not query.strip():
+        return INTENT_RETRIEVAL, None
+    if not settings.LLM_API_KEY:
+        logger.warning("意图分类跳过 LLM：未配置 LLM_API_KEY，回退规则分类")
+        return classify_intent_rule(query), None
+
+    try:
+        parsed = _parse_analyze_output(_call_analyze_llm(query))
+        if parsed is None:
+            logger.warning(f"意图分类输出无法解析，保守回退检索通道：{query}")
+            return INTENT_RETRIEVAL, None
+        intent, rewrite = parsed
+
+        if intent == INTENT_KNOWLEDGE and has_retrieval_demand(query):
+            logger.info(f"混合意图保护：LLM 判知识型但含推荐诉求，改判检索型：{query}")
+            return INTENT_RETRIEVAL, plan_query_rewrite(query)
+
+        if intent != INTENT_RETRIEVAL:
+            logger.debug(f"意图分类：{query} → {intent}")
+            return intent, None
+
+        # 已含实体词的查询保持旧行为：不触发改写
+        if query_has_library_entity(query):
+            return INTENT_RETRIEVAL, None
+
+        cleaned = _clean_rewrite_text(rewrite or "")
+        if not cleaned or cleaned == query.strip():
+            return INTENT_RETRIEVAL, None
+        if not _validate_rewrite(cleaned, query):
+            logger.warning(f"合并分类的改写未通过校验，丢弃改写：{cleaned}")
+            return INTENT_RETRIEVAL, None
+        logger.info(f"合并分析生效：{query} → retrieval｜{cleaned}")
+        return INTENT_RETRIEVAL, cleaned
+    except Exception as e:
+        logger.warning(f"意图分类失败，保守回退检索通道: {e}")
+        return INTENT_RETRIEVAL, None
+
+
 def _effective_rerank_query(query: str, rewritten: Optional[str]) -> str:
     """
     精排打分用的查询文本：改写生效且 RAG_RERANK_QUERY_REWRITE 开启时，用
@@ -922,7 +1066,7 @@ def _effective_rerank_query(query: str, rewritten: Optional[str]) -> str:
 
     为何拼接而非只用改写文本：改写聚焦 1~2 个菜名后，若精排只看改写文本，类别型
     查询会被这几个菜名主导、其余同类菜被压低——"候选池完全相同、仅精排打分查询不同"
-    的单变量对照中，改写式类别组 MRR 0.500、低于拼接式 0.583（详见论文 6.4.5 节③）。
+    的单变量对照中，改写式类别组 MRR 0.500、低于拼接式 0.583（详见评测记录）。
     """
     if rewritten and settings.RAG_RERANK_QUERY_REWRITE:
         return f"{query} {rewritten}"
@@ -1173,37 +1317,25 @@ def _build_rerank_document(recipe) -> str:
     return "｜".join(parts)
 
 
-def _rerank_pool_scores(
-    query: str, pool: List[int], recipes: Dict[int, "Recipe"]
-) -> Optional[Dict[int, float]]:
+def _rerank_texts(query: str, documents: List[str]) -> Optional[List[float]]:
     """
-    调用 Rerank API 对候选菜谱池做交叉编码精排（两阶段检索第二级）。
+    调用 Rerank API 对「查询-文本」对打分，返回与 documents 对齐的分数列表。
 
-    入参 pool 为召回+去重后的有序菜谱 ID 列表，recipes 为 ID → 菜谱对象映射。
-    将「查询 + 每道候选菜的紧凑描述」拼成文本对送 bge-reranker-v2-m3 逐对打分，
-    返回 {菜谱ID: 相关度分}；按分数降序重排即得精排结果。
-
-    【降级策略】以下任一情况返回 None，调用方自动退回召回原序，主链路不受影响：
+    供菜谱候选精排（_rerank_pool_scores）与知识锚点校验（knowledge_anchor_hit）
+    共用同一套请求构造、响应校验与降级策略。以下任一情况返回 None：
       - 配置关闭（RERANK_ENABLED=false）或未配置 API Key
-      - 候选不足 2 道（无重排意义）
-      - 请求超时 / 网络异常 / 接口返回异常
+      - 文档为空
+      - 请求超时 / 网络异常 / 接口返回格式非法
     """
     if not settings.RERANK_ENABLED:
         return None
-
     api_key = settings.rerank_api_key
     if not api_key:
         logger.warning("Rerank 未配置 API Key，跳过精排（降级为召回排序）")
         return None
-
-    # 只精排前 RERANK_MAX_CANDIDATES 道（超出部分保持召回原序沉底）
-    candidates = [rid for rid in pool if rid in recipes][
-        : settings.RERANK_MAX_CANDIDATES
-    ]
-    if len(candidates) < 2:
+    if not documents:
         return None
 
-    documents = [_build_rerank_document(recipes[rid]) for rid in candidates]
     try:
         resp = requests.post(
             settings.RERANK_API_URL,
@@ -1223,30 +1355,68 @@ def _rerank_pool_scores(
         resp.raise_for_status()
         data = resp.json()
         results = data.get("results") if isinstance(data, dict) else None
-        if not isinstance(results, list) or len(results) != len(candidates):
+        if not isinstance(results, list) or len(results) != len(documents):
             raise ValueError("精排结果数量与候选数量不一致")
-        scores: Dict[int, float] = {}
+        scores: List[Optional[float]] = [None] * len(documents)
         for item in results:
             if not isinstance(item, dict):
                 raise ValueError("精排结果必须为对象")
             idx = item.get("index")
             score = item.get("relevance_score")
-            if type(idx) is not int or not 0 <= idx < len(candidates):
+            if type(idx) is not int or not 0 <= idx < len(documents):
                 raise ValueError("精排索引无效")
-            if candidates[idx] in scores:
+            if scores[idx] is not None:
                 raise ValueError("精排索引重复")
             if type(score) not in (int, float) or not math.isfinite(score):
                 raise ValueError("精排分数必须是有限数值")
-            scores[candidates[idx]] = float(score)
+            scores[idx] = float(score)
+        if any(s is None for s in scores):
+            raise ValueError("精排结果缺少部分候选分数")
+        return scores
     except Exception as e:
         logger.warning(f"Rerank 精排失败，降级为召回排序: {e}")
+        return None
+
+
+def _rerank_pool_scores(
+    query: str, pool: List[int], recipes: Dict[int, "Recipe"]
+) -> Optional[Dict[int, float]]:
+    """
+    调用 Rerank API 对候选菜谱池做交叉编码精排（两阶段检索第二级）。
+
+    入参 pool 为召回+去重后的有序菜谱 ID 列表，recipes 为 ID → 菜谱对象映射。
+    将「查询 + 每道候选菜的紧凑描述」拼成文本对送 bge-reranker-v2-m3 逐对打分，
+    返回 {菜谱ID: 相关度分}；按分数降序重排即得精排结果。
+
+    【降级策略】以下任一情况返回 None，调用方自动退回召回原序，主链路不受影响：
+      - 配置关闭（RERANK_ENABLED=false）或未配置 API Key
+      - 候选不足 2 道（无重排意义）
+      - 请求超时 / 网络异常 / 接口返回异常
+    """
+    if not settings.RERANK_ENABLED:
+        return None
+
+    if not settings.rerank_api_key:
+        logger.warning("Rerank 未配置 API Key，跳过精排（降级为召回排序）")
+        return None
+
+    # 只精排前 RERANK_MAX_CANDIDATES 道（超出部分保持召回原序沉底）
+    candidates = [rid for rid in pool if rid in recipes][
+        : settings.RERANK_MAX_CANDIDATES
+    ]
+    if len(candidates) < 2:
+        return None
+
+    documents = [_build_rerank_document(recipes[rid]) for rid in candidates]
+    scores = _rerank_texts(query, documents)
+    if scores is None:
         return None
     # 可观测性：日志确认精排生效及重排规模（测试/排障时便于核对）
     logger.info(
         f"Rerank 精排生效：已对 {len(scores)} 道候选按相关度重排"
         f"（候选池共 {len(pool)} 道）"
     )
-    return scores
+    return dict(zip(candidates, scores))
 
 
 def _fusion_sorted_pool(
@@ -1291,13 +1461,62 @@ def _fusion_sorted_pool(
     return sorted(pool, key=_fusion_score, reverse=True)
 
 
+# 知识锚点检索的分块数：只做"库内是否确有对应知识"的校验，取小值控制延迟。
+_ANCHOR_TOP_K = 8
+
+
+def knowledge_anchor_hit(query: str) -> bool:
+    """
+    CAP-001 阶段 3：知识型问题的锚点检索校验。
+
+    知识型分类后仅召回 cooking_note 心得分块（不注入上下文），经 Rerank 打分；
+    最高分 >= AI_INTENT_ANCHOR_THRESHOLD 时说明库内确有覆盖该问题的知识，
+    可升级回检索通道。锚点结果刻意不注入上下文，避免主题锚点被模型误当事实依据
+    （这正是 CAP-001 的根因之一）。
+
+    任何异常/无结果/精排不可用一律返回 False，保持知识通道，不影响主链路。
+    """
+    if not query or not query.strip():
+        return False
+    try:
+        results = rag_search(
+            query,
+            top_k=_ANCHOR_TOP_K,
+            filter_source_type="cooking_note",
+            rewrite=False,   # 锚点校验不再触发一次改写 LLM 调用
+        )
+        texts = [r.get("content") or "" for r in results if r.get("content")]
+        if not texts:
+            return False
+        scores = _rerank_texts(query, texts)
+        if not scores:
+            return False
+        best = max(scores)
+        logger.info(
+            f"知识锚点校验：最高分 {best:.3f}"
+            f"（阈值 {settings.AI_INTENT_ANCHOR_THRESHOLD}）"
+        )
+        return best >= settings.AI_INTENT_ANCHOR_THRESHOLD
+    except Exception as e:
+        logger.warning(f"知识锚点校验失败（保持知识通道）: {e}")
+        return False
+
+
 def build_recipe_pool_context(
     db,
     query: str,
     max_dishes: int = None,
     restriction_set=None,
+    rewritten_query: Optional[str] = None,
+    rewrite_precomputed: bool = False,
 ) -> str:
-    """构建经可见性、忌口和预算处理的紧凑候选上下文；忌口全拒绝时仅返回安全说明。"""
+    """构建经可见性、忌口和预算处理的紧凑候选上下文；忌口全拒绝时仅返回安全说明。
+
+    rewritten_query / rewrite_precomputed：意图分流（CAP-001 阶段 2）开启后，
+    chat_stream 已通过一次合并 LLM 调用得到分类与改写结果；此时传
+    rewrite_precomputed=True 直接复用（rewritten_query 可为 None），不再重复
+    调用 plan_query_rewrite。默认 False 保持旧行为不变。
+    """
     from app.utils.recipe_diet import filter_recipe_ids
     from app.models import Recipe, RecipeTag, RecipeIngredient
     from sqlalchemy.orm import joinedload, selectinload
@@ -1308,7 +1527,12 @@ def build_recipe_pool_context(
 
     # 查询改写前置到池构建（改写文本随后用作精排打分查询，见 _effective_rerank_query）；
     # 结果注入 rag_search 并置 rewrite=False，避免其内部重复触发一次 LLM 调用
-    rewritten_query = plan_query_rewrite(query) if settings.RAG_QUERY_REWRITE else None
+    if rewrite_precomputed:
+        pass  # 调用方已完成合并分析，可能改写为 None，不再重复调用 LLM
+    elif settings.RAG_QUERY_REWRITE:
+        rewritten_query = plan_query_rewrite(query)
+    else:
+        rewritten_query = None
 
     # ---- 1) 候选池：向量召回 + 热门兜底补足（①②）----
     # 最外层兜底：rag_search 内部各通道已有降级，但 get_vectorstore() 初始化失败
