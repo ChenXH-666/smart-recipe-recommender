@@ -120,6 +120,7 @@ backend/import_data/bench_*.json
 docs/
 实施规划-*.md
 image/
+核心推荐逻辑.md
 # Debug / temporary scripts
 screenshot_profile.py
 screenshot_*.png
