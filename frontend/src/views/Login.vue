@@ -21,8 +21,8 @@
             <span>个性化套餐搭配</span>
           </div>
           <div class="feature-item">
-            <el-icon :size="20"><DataAnalysis /></el-icon>
-            <span>营养成分分析</span>
+            <el-icon :size="20"><Collection /></el-icon>
+            <span>菜谱合集管理</span>
           </div>
         </div>
       </div>

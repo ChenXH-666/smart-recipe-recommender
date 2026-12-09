@@ -10,12 +10,12 @@
       </template>
       <el-row :gutter="16">
         <el-col :xs="12" :sm="8" :md="6" v-for="item in statItems" :key="item.title">
-          <div class="stat-tile" :style="{ borderColor: item.color }" @click="item.path && $router.push(item.path)">
+          <div class="stat-tile" @click="item.path && $router.push(item.path)">
             <div class="tile-icon" :style="{ background: item.iconBg, color: item.color }">
               <el-icon :size="26"><component :is="item.icon" /></el-icon>
             </div>
             <div class="tile-body">
-              <div class="tile-num" :style="{ color: item.color }">{{ stats[item.key] }}</div>
+              <div class="tile-num">{{ stats[item.key] }}</div>
               <div class="tile-label">{{ item.title }}</div>
             </div>
           </div>
@@ -67,25 +67,27 @@ const stats = ref({ recipes: 0, pendingRecipes: 0, pendingPlans: 0, pendingIngre
 // 统计卡片：每张卡片可点击跳转到对应界面
 //  - 菜谱/套餐浏览界面（/recipes、/meal-plans）对所有登录用户可见
 //  - 菜谱/套餐/标签/食材/用户管理界面（/admin/*）为管理员专属
+// 配色约定：三个「待审核」统一用琥珀色作为待办提示，其余按实体类型分色，
+// 颜色只落在图标上，卡片边框与数字保持中性，避免整屏彩色。
 const statItems = [
   { title: '菜谱总数', key: 'recipes', icon: DishDot, color: '#2563eb', iconBg: '#eff6ff', path: '/recipes' },
-  { title: '待审核菜谱', key: 'pendingRecipes', icon: Document, color: '#e6a23c', iconBg: '#fdf6ec', path: '/admin/recipe-audit' },
-  { title: '套餐总数', key: 'totalPlans', icon: Collection, color: '#409eff', iconBg: '#ecf5ff', path: '/meal-plans' },
-  { title: '待审核套餐', key: 'pendingPlans', icon: DataAnalysis, color: '#e6a23c', iconBg: '#fdf6ec', path: '/admin/meal-plan-audit' },
-  { title: '待审核食材', key: 'pendingIngredients', icon: Food, color: '#e6a23c', iconBg: '#fdf6ec', path: '/admin/ingredient-audit' },
-  { title: '标签总数', key: 'totalTags', icon: PriceTag, color: '#e6a23c', iconBg: '#fdf6ec', path: '/admin/tags' },
-  { title: '食材总数', key: 'totalIngredients', icon: Food, color: '#f56c6c', iconBg: '#fef0f0', path: '/admin/ingredients' },
-  { title: '用户总数', key: 'users', icon: User, color: '#67c23a', iconBg: '#f0f9eb', path: '/admin/users' },
+  { title: '待审核菜谱', key: 'pendingRecipes', icon: Document, color: '#d97706', iconBg: '#fffbeb', path: '/admin/recipe-audit' },
+  { title: '套餐总数', key: 'totalPlans', icon: Collection, color: '#2563eb', iconBg: '#eff6ff', path: '/meal-plans' },
+  { title: '待审核套餐', key: 'pendingPlans', icon: DataAnalysis, color: '#d97706', iconBg: '#fffbeb', path: '/admin/meal-plan-audit' },
+  { title: '待审核食材', key: 'pendingIngredients', icon: Food, color: '#d97706', iconBg: '#fffbeb', path: '/admin/ingredient-audit' },
+  { title: '标签总数', key: 'totalTags', icon: PriceTag, color: '#7c3aed', iconBg: '#f5f3ff', path: '/admin/tags' },
+  { title: '食材总数', key: 'totalIngredients', icon: Food, color: '#0d9488', iconBg: '#f0fdfa', path: '/admin/ingredients' },
+  { title: '用户总数', key: 'users', icon: User, color: '#16a34a', iconBg: '#f0fdf4', path: '/admin/users' },
 ]
 
 // 功能入口链接（已去重，每个功能一个入口）
 const links = [
   { path: '/admin/recipe-audit', title: '菜谱审核', desc: '审核用户提交的菜谱', icon: DishDot, color: '#2563eb', iconBg: '#eff6ff' },
-  { path: '/admin/meal-plan-audit', title: '套餐审核', desc: '审核用户创建的套餐', icon: Collection, color: '#67c23a', iconBg: '#f0f9eb' },
-  { path: '/admin/ingredient-audit', title: '食材审核', desc: '审核用户提交的食材', icon: Food, color: '#e6a23c', iconBg: '#fdf6ec' },
-  { path: '/admin/tags', title: '标签管理', desc: '管理菜谱标签分类', icon: PriceTag, color: '#e6a23c', iconBg: '#fdf6ec' },
-  { path: '/admin/ingredients', title: '食材管理', desc: '管理食材与分类', icon: Food, color: '#f56c6c', iconBg: '#fef0f0' },
-  { path: '/admin/users', title: '用户管理', desc: '管理用户与权限', icon: User, color: '#909399', iconBg: '#f4f4f5' },
+  { path: '/admin/meal-plan-audit', title: '套餐审核', desc: '审核用户创建的套餐', icon: Collection, color: '#2563eb', iconBg: '#eff6ff' },
+  { path: '/admin/ingredient-audit', title: '食材审核', desc: '审核用户提交的食材', icon: Food, color: '#d97706', iconBg: '#fffbeb' },
+  { path: '/admin/tags', title: '标签管理', desc: '管理菜谱标签分类', icon: PriceTag, color: '#7c3aed', iconBg: '#f5f3ff' },
+  { path: '/admin/ingredients', title: '食材管理', desc: '管理食材与分类', icon: Food, color: '#0d9488', iconBg: '#f0fdfa' },
+  { path: '/admin/users', title: '用户管理', desc: '管理用户与权限', icon: User, color: '#16a34a', iconBg: '#f0fdf4' },
 ]
 
 onMounted(async () => {
@@ -112,12 +114,11 @@ onMounted(async () => {
 }
 
 .stats-row {
-  margin-bottom: 16px;
+  margin-bottom: 24px;
 }
 
 .stat-tile {
   border: 1px solid #e6ecf5;
-  border-top: 3px solid transparent;
   border-radius: 12px;
   padding: 16px 14px;
   margin-bottom: 16px;
@@ -126,7 +127,7 @@ onMounted(async () => {
   gap: 14px;
   cursor: pointer;
   background: #fff;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 18px rgba(15, 23, 42, 0.03);
+  box-shadow: var(--shadow-xs);
   transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
@@ -154,6 +155,8 @@ onMounted(async () => {
   font-size: 24px;
   font-weight: 700;
   line-height: 1.2;
+  color: #1e293b;
+  font-variant-numeric: tabular-nums;
 }
 
 .tile-label {

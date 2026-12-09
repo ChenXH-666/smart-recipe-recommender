@@ -191,7 +191,7 @@ onMounted(load)
 .section-card {
   border-radius: 14px;
   border: 1px solid #e6ecf5;
-  margin-bottom: 16px;
+  margin-bottom: 24px;
 }
 
 .page-header {

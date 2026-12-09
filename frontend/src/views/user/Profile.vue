@@ -212,7 +212,7 @@ async function changePwd() {
   overflow: hidden;
   background: #fff;
   border: 1px solid #e6ecf5;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 10px 28px rgba(15, 23, 42, 0.04);
+  box-shadow: var(--shadow-xs);
   margin-bottom: 20px;
 }
 .hero-cover {

@@ -146,7 +146,7 @@ onMounted(load)
 
 .header-info h1 {
   margin: 0 0 4px;
-  font-size: 22px;
+  font-size: 24px;
   color: #1e293b;
   font-weight: 700;
   letter-spacing: 0.2px;
@@ -176,7 +176,7 @@ onMounted(load)
   cursor: pointer;
   transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
   border: 1px solid #e6ecf5;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 18px rgba(15, 23, 42, 0.04);
+  box-shadow: var(--shadow-xs);
   display: flex;
   flex-direction: column;
 }

@@ -139,9 +139,9 @@ load()
 
 <style scoped>
 .my-meal-plans { max-width: 1050px; margin: 0 auto; }
-.head { border-radius: 14px; border: 1px solid #e6ecf5; margin-bottom: 16px; }
+.head { border-radius: 14px; border: 1px solid #e6ecf5; margin-bottom: 24px; }
 .head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 14px; }
-.head h2 { margin: 0; font-size: 21px; font-weight: 700; color: #1e293b; letter-spacing: 0.2px; }
+.head h2 { margin: 0; font-size: 24px; font-weight: 700; color: #1e293b; letter-spacing: 0.2px; }
 
 .capsule-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
 .capsule {
@@ -172,7 +172,7 @@ load()
   padding: 14px 18px;
   cursor: pointer;
   transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 18px rgba(15, 23, 42, 0.04);
+  box-shadow: var(--shadow-xs);
 }
 .row-card:hover {
   transform: translateY(-3px);

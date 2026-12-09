@@ -50,7 +50,7 @@
           <p class="card-desc card-desc-placeholder" v-else>暂无描述</p>
           <div class="card-meta">
             <span class="meta-item">
-              <el-icon><User /></el-icon>
+              <el-avatar :size="20" :src="plan.author_avatar_url || undefined" :icon="User" style="background:#2563eb" />
               {{ plan.author_nickname || '未知作者' }}
             </span>
             <span class="meta-item">
@@ -81,6 +81,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
+import { User } from '@element-plus/icons-vue'
 import { useUserStore } from '../stores/user'
 import { mealPlans } from '../api'
 import { coverPlaceholderStyle, isDefaultCoverUrl } from '../utils/coverPlaceholder'
@@ -125,7 +126,7 @@ onMounted(load)
 }
 
 .header-card {
-  margin-bottom: 16px;
+  margin-bottom: 24px;
   border-radius: 14px;
   border: 1px solid #e6ecf5;
 }
@@ -139,7 +140,7 @@ onMounted(load)
 
 .header-info h1 {
   margin: 0 0 4px;
-  font-size: 22px;
+  font-size: 24px;
   color: #1e293b;
   font-weight: 700;
   letter-spacing: 0.2px;

@@ -317,7 +317,7 @@ onMounted(loadData)
 }
 
 .diet-banner {
-  margin-bottom: 16px;
+  margin-bottom: 20px;
 }
 
 @media (max-width: 900px) {
@@ -372,8 +372,8 @@ onMounted(loadData)
   display: flex;
   align-items: center;
   gap: 16px;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 8px 24px rgba(15, 23, 42, 0.035);
-  border: 1px solid #e6ecf5;
+  box-shadow: var(--shadow-xs);
+  border: 1px solid var(--border-subtle);
   transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
   cursor: pointer;
 }
@@ -391,14 +391,14 @@ onMounted(loadData)
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
   flex-shrink: 0;
 }
 
-.stat-blue .stat-icon { background: linear-gradient(135deg, #60a5fa, #2563eb); }
-.stat-green .stat-icon { background: linear-gradient(135deg, #4ade80, #16a34a); }
-.stat-orange .stat-icon { background: linear-gradient(135deg, #fbbf24, #d97706); }
-.stat-teal .stat-icon { background: linear-gradient(135deg, #2dd4bf, #0d9488); }
+/* 与后台仪表盘统一：浅色底 + 彩色图标，实心渐变色块在卡片里过重 */
+.stat-blue .stat-icon { background: #eff6ff; color: #2563eb; }
+.stat-green .stat-icon { background: #f0fdf4; color: #16a34a; }
+.stat-orange .stat-icon { background: #fffbeb; color: #d97706; }
+.stat-teal .stat-icon { background: #f0fdfa; color: #0d9488; }
 
 .stat-info h3 {
   font-size: 26px;
@@ -455,9 +455,9 @@ onMounted(loadData)
 .recipe-scroll {
   background: #ffffff;
   border-radius: 14px;
-  border: 1px solid #e6ecf5;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 8px 24px rgba(15, 23, 42, 0.035);
-  margin-bottom: 16px;
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-xs);
+  margin-bottom: 24px;
   padding: 22px 22px 14px;
 }
 .scroll-header {

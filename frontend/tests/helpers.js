@@ -44,7 +44,7 @@ export function modules({ mocks = {}, globals = {} } = {}) {
     AbortController, AbortSignal, DOMException, TextDecoder, TextEncoder,
     setTimeout, clearTimeout,
     localStorage: memoryStorage({ token: 'header.payload.signature' }),
-    window: { location: { href: '' } },
+    window: { location: { href: '' }, addEventListener() {}, removeEventListener() {} },
     fetch: () => { throw new Error('Unexpected network request in test') },
     ...globals,
   })

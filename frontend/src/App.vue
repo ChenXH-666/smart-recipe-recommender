@@ -42,8 +42,9 @@ body,
 body {
   font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Hiragino Sans GB',
     'Microsoft YaHei', Arial, sans-serif;
-  background-color: #f5f7fb;
-  background-image: linear-gradient(180deg, #f2f6fd 0, #f5f7fb 360px);
+  /* 背景比卡片明显深一档，让白色卡片靠明度差"浮"起来，而不是只靠 1px 边框撑着 */
+  background-color: #eaeff7;
+  background-image: linear-gradient(180deg, #e4ebf6 0, #eaeff7 360px);
   background-repeat: no-repeat;
   color: #1e293b;
   font-size: 14px;
@@ -98,7 +99,7 @@ h1, h2, h3, h4, h5, h6 {
   --el-fill-color-light: #f6f9fd;
   --el-fill-color-lighter: #f9fbfe;
 
-  --el-bg-color-page: #f5f7fb;
+  --el-bg-color-page: #eaeff7;
   --el-box-shadow-light: 0 8px 24px rgba(15, 23, 42, 0.08);
   --el-box-shadow: 0 16px 40px rgba(15, 23, 42, 0.12);
 
@@ -106,12 +107,26 @@ h1, h2, h3, h4, h5, h6 {
   --el-input-hover-border-color: #b9cdf0;
   --el-input-focus-border-color: #2563eb;
   --el-input-bg-color: #ffffff;
+
+  /* ====== 设计令牌：阴影 / 圆角 / 边框 ======
+     各页面自建卡片统一引用这些变量，避免每个文件各写一套阴影导致层次不一致。 */
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 18px rgba(15, 23, 42, 0.035);
+  --shadow-sm: 0 2px 4px rgba(15, 23, 42, 0.04), 0 10px 24px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 4px 10px rgba(15, 23, 42, 0.05), 0 16px 36px rgba(15, 23, 42, 0.08);
+  --shadow-hover: 0 12px 32px rgba(37, 99, 235, 0.12);
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+
+  --border-subtle: #e6ecf5;
+  --border-strong: #d7e2f3;
 }
 
 /* el-card 全局默认样式调整 */
 .el-card {
-  border-radius: 12px;
-  border: 1px solid #e6ecf5;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
   background-color: #ffffff;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
@@ -119,12 +134,12 @@ h1, h2, h3, h4, h5, h6 {
 /* 多数页面使用 shadow="never" 声明无阴影，这里统一补一层极轻的卡片浮起感 */
 .el-card.is-never-shadow,
 .el-card.is-always-shadow {
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 8px 24px rgba(15, 23, 42, 0.035);
+  box-shadow: var(--shadow-xs);
 }
 
 .el-card.is-hover-shadow:hover {
-  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.1);
-  border-color: #d7e2f3;
+  box-shadow: var(--shadow-hover);
+  border-color: var(--border-strong);
 }
 
 .el-card__header {
@@ -453,6 +468,33 @@ h1, h2, h3, h4, h5, h6 {
 .page-fade-enter-from,
 .page-fade-leave-to {
   opacity: 0;
+}
+
+/* ====== 封面占位图统一光感 ======
+   无真实封面时，页面用 coverPlaceholderStyle() 生成纯色渐变。纯色块显得平，
+   这里统一叠一层左上高光 + 底部压暗。三种占位标记类名分别来自卡片组件、
+   详情页与个人中心列表，全局统一覆盖，避免逐个文件重复。 */
+.image-placeholder,
+.default-cover,
+.cover-default {
+  position: relative;
+}
+
+.image-placeholder::before,
+.default-cover::before,
+.cover-default::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(120% 90% at 18% 0%, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0) 62%),
+    linear-gradient(180deg, rgba(15, 23, 42, 0) 52%, rgba(15, 23, 42, 0.2) 100%);
+}
+
+.image-placeholder > *,
+.default-cover > *,
+.cover-default > * {
+  position: relative;
 }
 
 /* 工具类 */

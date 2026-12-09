@@ -2,18 +2,21 @@
 .idea/
 .vscode/
 .qoder/
-.workbuddy
 *.swp
 *.swo
 *~
+.workbuddy
+.trae/
+.trae_workspace/
+*.trae
+.dsh
+*.prompt
+*.trace
 
-# Design & Documentation
-database_design.md
-api_example/
-data/
-new_data/
-SQL/backup*.*
-image/
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
 
 # Environment & Config
 backend/.env
@@ -50,26 +53,25 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-.idea/
-
-.trae/
-.trae_workspace/
-*.trae
-vibe-*.log
-ai-*.log
-*.prompt
-*.trace
-
-.dsh
-
-# OS
-.DS_Store
-Thumbs.db
-desktop.ini
-
 # Logs
 *.log
 logs/
+vibe-*.log
+ai-*.log
+
+# Design & Documentation
+database_design.md
+
+# 本地/临时数据
+api_example/
+api_example/
+data/
+data/
+new_data/
+new_data/
+
+# 本地向量库（Chroma 持久化缓存）—— 不限层级，避免从不同目录启动时漏防
+chroma_db/
 
 # ============================================================
 # 敏感信息 / 隐私文件 —— 切勿提交到公开仓库
@@ -87,14 +89,7 @@ backend/import_data/reset_all_passwords.py
 # 数据库备份（含真实用户数据：密码哈希、邮箱）
 backup/
 SQL/backup*.*
-
-# 本地向量库（Chroma 持久化缓存）—— 不限层级，避免从不同目录启动时漏防
-chroma_db/
-
-# 本地/临时数据
-data/
-new_data/
-api_example/
+SQL/backup*.*
 
 # 检索评测本地实验产物（依赖在线 API，机器相关）
 backend/import_data/eval_*_results.md
@@ -124,11 +119,11 @@ backend/import_data/bench_*.json
 # Internal reports / planning documents
 docs/
 实施规划-*.md
-
+image/
 # Debug / temporary scripts
 screenshot_profile.py
 screenshot_*.png
-
+.screenshots/
 # Internal TODO notes
 检索优化待办.md
 模型分工待办.md

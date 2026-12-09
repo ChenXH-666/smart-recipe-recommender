@@ -352,7 +352,7 @@ onMounted(async () => {
 }
 
 .header-card {
-  margin-bottom: 16px;
+  margin-bottom: 24px;
   border-radius: 14px;
   border: 1px solid #e6ecf5;
 }
@@ -379,7 +379,7 @@ onMounted(async () => {
 }
 
 .form-card {
-  margin-bottom: 16px;
+  margin-bottom: 24px;
   border-radius: 14px;
   border: 1px solid #e6ecf5;
 }

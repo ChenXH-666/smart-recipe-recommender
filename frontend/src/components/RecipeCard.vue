@@ -128,7 +128,7 @@ const placeholderStyle = computed(() => coverPlaceholderStyle(props.recipe.title
   cursor: pointer;
   transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
   border: 1px solid #e6ecf5;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 6px 18px rgba(15, 23, 42, 0.04);
+  box-shadow: var(--shadow-xs);
 }
 
 .recipe-card:hover {
@@ -224,19 +224,19 @@ const placeholderStyle = computed(() => coverPlaceholderStyle(props.recipe.title
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
 }
 
-.diff-easy { background: #67c23a; }
-.diff-medium { background: #e6a23c; }
-.diff-hard { background: #f56c6c; }
+.diff-easy { background: #16a34a; }
+.diff-medium { background: #d97706; }
+.diff-hard { background: #dc2626; }
 
 .card-body {
-  padding: 16px 16px 14px;
+  padding: 18px 18px 16px;
 }
 
 .card-title {
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 600;
   color: #1e293b;
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -245,15 +245,15 @@ const placeholderStyle = computed(() => coverPlaceholderStyle(props.recipe.title
 .card-desc {
   font-size: 13px;
   color: #64748b;
-  margin: 0 0 10px;
-  line-height: 1.55;
+  margin: 0 0 12px;
+  line-height: 1.6;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .card-tags {
-  margin-bottom: 10px;
+  margin-bottom: 12px;
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
@@ -265,7 +265,7 @@ const placeholderStyle = computed(() => coverPlaceholderStyle(props.recipe.title
   font-size: 12px;
   color: #64748b;
   align-items: center;
-  padding-top: 10px;
+  padding-top: 12px;
   border-top: 1px dashed #eef2f7;
 }
 
@@ -277,6 +277,6 @@ const placeholderStyle = computed(() => coverPlaceholderStyle(props.recipe.title
 
 .fav-count {
   margin-left: auto;
-  color: #f56c6c;
+  color: #dc2626;
 }
 </style>

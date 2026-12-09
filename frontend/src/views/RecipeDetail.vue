@@ -66,7 +66,7 @@
             </el-alert>
             <div class="action-row">
               <!-- 仅在菜谱已审核通过时才显示收藏按钮：pending/rejected 资源后端会拒绝收藏，避免按钮点击后报错 -->
-              <el-button v-if="userStore.isLoggedIn && recipe.status === 'approved'" :type="isFaved ? 'warning' : 'primary'" @click="toggleFavorite">
+              <el-button v-if="userStore.isLoggedIn && recipe.status === 'approved'" type="primary" :plain="isFaved" @click="toggleFavorite">
                 <el-icon><Star /></el-icon>
                 {{ isFaved ? '已收藏' : '收藏' }}
               </el-button>
@@ -74,7 +74,7 @@
               <el-tag v-else-if="userStore.isLoggedIn && recipe.status !== 'approved'" :type="recipe.status === 'pending' ? 'warning' : 'danger'" effect="plain" size="default">
                 {{ recipe.status === 'pending' ? '审核中，暂不可收藏' : '审核未通过，暂不可收藏' }}
               </el-tag>
-              <el-button v-if="canEdit" type="success" @click="$router.push('/recipes/' + recipe.id + '/edit')">
+              <el-button v-if="canEdit" plain @click="$router.push('/recipes/' + recipe.id + '/edit')">
                 <el-icon><Edit /></el-icon>
                 编辑菜谱
               </el-button>
@@ -89,7 +89,7 @@
               </el-button>
               <el-button
                 v-if="userStore.isLoggedIn && recipe.status === 'approved'"
-                :type="cart.inCart(recipe.id) ? 'warning' : 'default'"
+                :type="cart.inCart(recipe.id) ? 'primary' : 'default'"
                 plain
                 @click="cart.toggle(recipe)"
               >
@@ -566,7 +566,7 @@ onMounted(async () => {
 }
 
 .detail-hero {
-  margin-bottom: 16px;
+  margin-bottom: 24px;
   border-radius: 14px;
   border: 1px solid #e6ecf5;
 }
@@ -665,7 +665,7 @@ onMounted(async () => {
 }
 
 .reject-alert {
-  margin-bottom: 16px;
+  margin-bottom: 20px;
 }
 
 .action-row {
@@ -690,7 +690,7 @@ onMounted(async () => {
 }
 
 .section-card {
-  margin-bottom: 16px;
+  margin-bottom: 24px;
   border-radius: 14px;
   border: 1px solid #e6ecf5;
 }
@@ -713,7 +713,7 @@ onMounted(async () => {
 }
 
 .diet-warning {
-  margin-bottom: 16px;
+  margin-bottom: 20px;
 }
 
 .section-badge {

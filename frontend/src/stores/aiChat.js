@@ -12,11 +12,16 @@ export const useAiChatStore = defineStore('aiChat', {
     visible: false,
     // 待抽屉打开时载入的历史会话 ID（为 null 表示新建/自动续接最近会话）
     openConversationId: null,
+    // 每次 open() 递增：面板已打开时也能感知「切换到指定会话」的请求
+    conversationRequestSeq: 0,
+    // 一轮 AI 问答结束（含中断/失败）后递增：对话记录页据此刷新列表
+    conversationsVersion: 0,
   }),
   actions: {
     /** 打开 AI 抽屉；传入 conversationId 则载入指定历史会话 */
     open(conversationId = null) {
       this.openConversationId = conversationId
+      this.conversationRequestSeq += 1
       this.visible = true
     },
     close() {
@@ -28,6 +33,10 @@ export const useAiChatStore = defineStore('aiChat', {
       const id = this.openConversationId
       this.openConversationId = null
       return id
+    },
+    /** AI 会话内容发生变化，通知监听方（对话记录页）拉取最新数据 */
+    markConversationChanged() {
+      this.conversationsVersion += 1
     },
   },
 })

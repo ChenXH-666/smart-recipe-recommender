@@ -36,6 +36,12 @@ async function fixture(t, options = {}) {
 
 function contents(state) { return Array.from(state.messages.value, message => message.content) }
 
+// watcher 的 pre 刷新 + 组件内部的异步历史加载都要等到
+async function flushOpen() {
+  await nextTick()
+  await new Promise(resolve => setTimeout(resolve, 0))
+}
+
 for (const ending of ['resolve', 'reject']) {
   test(`新对话取消旧流，忽略旧 chunk/DONE/${ending}/会话 ID，不清理新请求`, async t => {
     const f = await fixture(t)
@@ -228,4 +234,36 @@ test('非用户触发的 AbortError 不再让 streaming 卡死', async t => {
   await sending
   assert.equal(f.state.streaming.value, false)
   assert.deepEqual(contents(f.state), ['问题', 'AI 服务暂时不可用，请稍后重试。'])
+})
+
+test('面板已打开时再次继续对话会切换到新的历史会话', async t => {
+  const requested = []
+  const f = await fixture(t, { detail: async (id) => {
+    requested.push(id)
+    return { messages: [{ id: id * 10, role: 'user', content: `历史${id}` }] }
+  } })
+  // fixture 初始 visible=true，模拟用户已经打开面板
+  f.store.open(11)
+  await flushOpen()
+  assert.deepEqual(requested, [11])
+  assert.equal(f.state.conversationId.value, 11)
+  assert.deepEqual(contents(f.state), ['历史11'])
+
+  // visible 仍为 true，只靠请求序号触发第二次切换
+  f.store.open(22)
+  await flushOpen()
+  assert.deepEqual(requested, [11, 22])
+  assert.equal(f.state.conversationId.value, 22)
+  assert.deepEqual(contents(f.state), ['历史22'])
+})
+
+test('一轮问答结束后递增会话版本号，供对话记录页实时刷新', async t => {
+  const f = await fixture(t)
+  assert.equal(f.store.conversationsVersion, 0)
+  const sending = f.send('问题')
+  f.requests[0].onChunk('答复')
+  f.requests[0].onDone()
+  f.requests[0].resolve({ conversationId: '7' })
+  await sending
+  assert.equal(f.store.conversationsVersion, 1)
 })

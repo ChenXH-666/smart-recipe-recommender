@@ -21,7 +21,7 @@
             <p class="description placeholder" v-else>暂无描述</p>
             <div class="meta-row">
               <span class="meta-item">
-                <el-icon><UserFilled /></el-icon>
+                <el-avatar :size="22" :src="plan.author_avatar_url || undefined" :icon="User" style="background:#2563eb" />
                 {{ plan.author_nickname || '未知作者' }}
               </span>
               <span class="meta-item">
@@ -167,7 +167,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '../stores/user'
-import { Star, Edit, Delete, ShoppingCart, CopyDocument } from '@element-plus/icons-vue'
+import { Star, Edit, Delete, ShoppingCart, CopyDocument, User } from '@element-plus/icons-vue'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { mealPlans, users, admin } from '../api'
 import { coverPlaceholderStyle, isDefaultCoverUrl } from '../utils/coverPlaceholder'
@@ -371,7 +371,7 @@ onMounted(async () => {
 }
 
 .detail-hero {
-  margin-bottom: 16px;
+  margin-bottom: 24px;
   border-radius: 14px;
   border: 1px solid #e6ecf5;
 }

@@ -93,7 +93,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=settings.APP_NAME,
     version=settings.APP_VERSION,
-    description="基于大语言模型与RAG的智能菜谱推荐与菜单规划系统",
+    description="基于大语言模型的智能菜谱推荐系统设计与实现",
     lifespan=lifespan,
 )
 

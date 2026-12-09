@@ -415,12 +415,10 @@ function handleCommand(cmd) {
 }
 
 .breadcrumb-bar {
-  background: #ffffff;
-  padding: 10px 16px;
-  border-radius: 10px;
-  margin-bottom: 16px;
-  border: 1px solid #e9eff8;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.025);
+  /* 面包屑是导航辅助，不该和内容卡片抢同一层视觉权重：
+     去掉白底与边框，回归裸文字行，让页面顶部少堆一层卡片 */
+  padding: 0 4px;
+  margin-bottom: 14px;
 }
 
 .breadcrumb-bar :deep(.el-breadcrumb) {
@@ -658,8 +656,8 @@ function handleCommand(cmd) {
   }
 
   .breadcrumb-bar {
-    padding: 9px 12px;
-    margin-bottom: 12px;
+    padding: 0 2px;
+    margin-bottom: 10px;
   }
 
   .float-stack {

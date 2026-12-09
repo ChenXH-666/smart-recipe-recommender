@@ -301,7 +301,7 @@ async function submitNote() {
 }
 
 .header-card {
-  margin-bottom: 16px;
+  margin-bottom: 24px;
   border-radius: 14px;
   border: 1px solid #e6ecf5;
 }
@@ -315,7 +315,7 @@ async function submitNote() {
 
 .header-info h1 {
   margin: 0 0 4px;
-  font-size: 22px;
+  font-size: 24px;
   color: #1e293b;
   font-weight: 700;
   letter-spacing: 0.2px;
@@ -469,7 +469,7 @@ async function submitNote() {
 }
 
 .filter-bar {
-  margin-bottom: 16px;
+  margin-bottom: 24px;
   border-radius: 14px;
   border: 1px solid #e6ecf5;
 }

@@ -373,6 +373,11 @@ class MealPlan(Base):
             return self.creator.nickname or self.creator.username
         return None
 
+    @property
+    def author_avatar_url(self) -> str | None:
+        """获取套餐创建者头像 URL —— 供前端渲染作者头像，未设置时返回 None。"""
+        return self.creator.avatar_url if self.creator else None
+
     __table_args__ = (
         Index("idx_mp_user_id", "user_id"),
         Index("idx_mp_status", "status"),
