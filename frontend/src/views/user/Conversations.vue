@@ -9,8 +9,12 @@
       </div>
     </el-card>
 
-    <div class="content" v-loading="loading" element-loading-text="加载中...">
-      <div v-if="items.length" class="conv-grid">
+    <div class="content">
+      <div v-if="loading" class="conv-grid">
+        <SkeletonCard v-for="i in 6" :key="i" variant="text" />
+      </div>
+
+      <div v-else-if="items.length" class="conv-grid">
         <div
           v-for="c in items"
           :key="c.id"
@@ -42,10 +46,11 @@
         </div>
       </div>
 
-      <div v-if="items.length === 0 && !loading" class="empty-state">
-        <el-icon :size="56"><ChatDotSquare /></el-icon>
-        <p>暂无对话记录，去和 AI 助手聊聊吧～</p>
-      </div>
+      <EmptyState
+        v-if="items.length === 0 && !loading"
+        :icon="ChatDotSquare"
+        text="暂无对话记录，去和 AI 助手聊聊吧～"
+      />
     </div>
 
     <div class="pagination" v-if="total > pageSize">
@@ -98,11 +103,14 @@
  *   - 左下角"删除" → 二次确认 → 删除该条会话（复用原删除接口）
  *   - 右下角"继续对话" → 打开 AI 面板并续接该会话
  */
+import { ChatDotSquare } from '@element-plus/icons-vue'
+import EmptyState from '../../components/EmptyState.vue'
 import { ref, watch, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { users, ai } from '../../api'
 import { useAiChatStore } from '../../stores/aiChat'
-import { renderMarkdown } from '../../utils/markdown'
+import { renderMarkdown, renderAiReply } from '../../utils/markdown'
+import SkeletonCard from '../../components/SkeletonCard.vue'
 
 const aiChatStore = useAiChatStore()
 
@@ -115,7 +123,7 @@ const dialogVisible = ref(false)
 const detailMessages = ref([])
 
 // 渲染消息：去除首尾多余空白/换行后按 Markdown 渲染，避免前后出现空白行
-const renderMsg = (t) => renderMarkdown((t || '').trim())
+const renderMsg = (t) => renderAiReply((t || '').trim())
 
 function formatDate(d) {
   if (!d) return '—'
@@ -390,19 +398,7 @@ onMounted(() => load())
   background: #fef2f2;
 }
 
-.empty-state {
-  text-align: center;
-  padding: 60px 20px;
-  color: #94a3b8;
-  background: #fff;
-  border-radius: 14px;
-  border: 1px solid var(--border-subtle);
-}
 
-.empty-state p {
-  margin-top: 12px;
-  font-size: 14px;
-}
 
 .pagination {
   display: flex;
@@ -566,6 +562,27 @@ onMounted(() => load())
   margin: 8px 0;
   width: 100%;
   font-size: 13px;
+}
+
+/* 引用编号 [n]：小号上标胶囊，点击在新标签页打开对应参考资料 */
+.markdown-body :deep(a.cite) {
+  display: inline-block;
+  min-width: 16px;
+  padding: 0 4px;
+  margin: 0 1px;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+  color: #2563eb;
+  background: #eff6ff;
+  border-radius: 4px;
+  text-decoration: none;
+  vertical-align: super;
+}
+
+.markdown-body :deep(a.cite:hover) {
+  background: #dbeafe;
+  color: #1d4ed8;
 }
 
 .msg-bubble .markdown-body :deep(th),

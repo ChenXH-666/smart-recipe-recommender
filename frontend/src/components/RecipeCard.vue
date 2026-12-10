@@ -1,11 +1,13 @@
 <template>
-  <div class="recipe-card" @click="$router.push('/recipes/' + recipe.id)">
+  <div class="recipe-card fade-rise" @click="$router.push('/recipes/' + recipe.id)">
     <div class="card-image">
       <img
         v-if="showCoverImage"
         :src="displayImageUrl"
         :alt="recipe.title"
         loading="lazy"
+        :class="{ 'is-loaded': imgLoaded }"
+        @load="imgLoaded = true"
         @error="onImgError"
       />
       <div v-else class="image-placeholder" :style="placeholderStyle">
@@ -62,7 +64,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRecipeCartStore } from '../stores/recipeCart'
 import { useTodoListStore } from '../stores/todoList'
@@ -96,10 +98,16 @@ const difficultyMap = { easy: '简单', medium: '中等', hard: '困难' }
 
 // 外链封面加载失败标记（配合模板展示占位图）
 const imgFailed = ref(false)
+// 封面加载完成标记：加载完才淡入，避免骨架屏消失后图片"硬切"出现
+const imgLoaded = ref(false)
 
 function onImgError() {
   imgFailed.value = true
 }
+
+watch(() => props.recipe.cover_image_url, () => {
+  imgLoaded.value = false
+})
 
 // 统一标签格式：后端可能返回对象数组或字符串数组，前端都兼容
 const displayTags = computed(() => {
@@ -149,7 +157,12 @@ const placeholderStyle = computed(() => coverPlaceholderStyle(props.recipe.title
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 0.35s ease;
+  opacity: 0;
+  transition: transform 0.35s ease, opacity 0.4s ease;
+}
+
+.card-image img.is-loaded {
+  opacity: 1;
 }
 
 .todo-btn,

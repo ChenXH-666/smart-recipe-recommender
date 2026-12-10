@@ -21,12 +21,16 @@
       共 <strong>{{ total }}</strong> 个套餐方案
     </div>
 
-    <div class="plan-grid" v-loading="loading" element-loading-text="加载中...">
+    <div class="plan-grid">
+      <template v-if="loading">
+        <SkeletonCard v-for="i in 6" :key="i" />
+      </template>
+      <template v-else>
       <el-card
         v-for="plan in items"
         :key="plan.id"
         shadow="never"
-        class="plan-card"
+        class="plan-card fade-rise"
         @click="$router.push(`/meal-plans/${plan.id}`)"
       >
         <!-- 有真实封面时渲染图片；默认生成封面/无图/加载失败统一按菜名生成渐变占位 -->
@@ -60,10 +64,8 @@
           </div>
         </div>
       </el-card>
-      <div v-if="items.length === 0 && !loading" class="empty-state">
-        <el-icon :size="64"><DocumentDelete /></el-icon>
-        <p>暂无套餐方案</p>
-      </div>
+      <EmptyState v-if="items.length === 0" :icon="DocumentDelete" text="暂无套餐方案" />
+      </template>
     </div>
 
     <div class="pagination" v-if="total > pageSize">
@@ -80,11 +82,14 @@
 </template>
 
 <script setup>
+import { DocumentDelete } from '@element-plus/icons-vue'
+import EmptyState from '../components/EmptyState.vue'
 import { ref, onMounted } from 'vue'
 import { User } from '@element-plus/icons-vue'
 import { useUserStore } from '../stores/user'
 import { mealPlans } from '../api'
 import { coverPlaceholderStyle, isDefaultCoverUrl } from '../utils/coverPlaceholder'
+import SkeletonCard from '../components/SkeletonCard.vue'
 
 const userStore = useUserStore()
 
@@ -271,20 +276,7 @@ onMounted(load)
   gap: 4px;
 }
 
-.empty-state {
-  grid-column: 1 / -1;
-  text-align: center;
-  padding: 60px 20px;
-  color: #94a3b8;
-  background: #ffffff;
-  border: 1px solid #e6ecf5;
-  border-radius: 14px;
-}
 
-.empty-state p {
-  margin-top: 12px;
-  font-size: 14px;
-}
 
 .pagination {
   display: flex;

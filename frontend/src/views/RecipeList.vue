@@ -68,12 +68,18 @@
       </template>
     </div>
 
-    <div class="recipe-grid" v-loading="loading" element-loading-text="加载中...">
-      <RecipeCard v-for="item in items" :key="item.id" :recipe="item" />
-      <div v-if="items.length === 0 && !loading" class="empty-state">
-        <el-icon :size="64"><DocumentDelete /></el-icon>
-        <p>{{ isAiMode ? '暂未匹配到合适的菜谱，换个说法试试～' : '暂无符合条件的菜谱' }}</p>
-      </div>
+    <div class="recipe-grid">
+      <template v-if="loading">
+        <SkeletonCard v-for="i in 8" :key="i" />
+      </template>
+      <template v-else>
+        <RecipeCard v-for="item in items" :key="item.id" :recipe="item" />
+        <EmptyState
+          v-if="items.length === 0"
+          :icon="DocumentDelete"
+          :text="isAiMode ? '暂未匹配到合适的菜谱，换个说法试试～' : '暂无符合条件的菜谱'"
+        />
+      </template>
     </div>
 
     <div class="pagination" v-if="total > pageSize && !isAiMode">
@@ -90,11 +96,14 @@
 </template>
 
 <script setup>
+import { DocumentDelete } from '@element-plus/icons-vue'
+import EmptyState from '../components/EmptyState.vue'
 import { ref, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useUserStore } from '../stores/user'
 import { recipes, recommendations } from '../api'
 import RecipeCard from '../components/RecipeCard.vue'
+import SkeletonCard from '../components/SkeletonCard.vue'
 
 const route = useRoute()
 const userStore = useUserStore()
@@ -256,20 +265,7 @@ onMounted(() => {
   min-height: 300px;
 }
 
-.empty-state {
-  grid-column: 1 / -1;
-  text-align: center;
-  padding: 60px 20px;
-  color: #94a3b8;
-  background: #ffffff;
-  border: 1px solid #e6ecf5;
-  border-radius: 14px;
-}
 
-.empty-state p {
-  margin-top: 12px;
-  font-size: 14px;
-}
 
 .pagination {
   display: flex;

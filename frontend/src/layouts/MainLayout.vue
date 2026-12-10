@@ -82,6 +82,18 @@
       </div>
     </div>
 
+    <!-- ===== 页脚 ===== -->
+    <footer class="layout-footer">
+      <span class="footer-brand">
+        <el-icon :size="15"><DishDot /></el-icon>
+        智能菜谱推荐系统
+      </span>
+      <span class="footer-sep">·</span>
+      <span>基于 AI 大模型的个性化美食推荐平台</span>
+      <span class="footer-sep">·</span>
+      <span>© {{ year }}</span>
+    </footer>
+
     <!-- ===== 菜谱合集悬浮入口 + AI 助手悬浮按钮（仅登录用户可见） ===== -->
     <div class="float-stack" v-if="userStore.isLoggedIn">
       <el-tooltip content="菜谱合集（一键生成套餐）" placement="left">
@@ -167,6 +179,7 @@ const cart = useRecipeCartStore()
 const todo = useTodoListStore()
 const cartVisible = ref(false)
 const todoVisible = ref(false)
+const year = new Date().getFullYear()
 
 // 一键生成套餐：跳转到套餐创建页预填（不立即清合集，成功提交套餐后再清）
 function createPlanFromCart() {
@@ -405,13 +418,37 @@ function handleCommand(cmd) {
 }
 
 .layout-body {
-  min-height: calc(100vh - 60px);
+  min-height: calc(100vh - 60px - 64px);
 }
 
 .layout-main {
   max-width: 1400px;
   margin: 0 auto;
   padding: 22px 24px 48px;
+}
+
+/* 页脚：内容不足一屏时给页面一个收口，避免底部悬空 */
+.layout-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 20px 24px 26px;
+  font-size: 12.5px;
+  color: #94a3b8;
+}
+
+.footer-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.footer-sep {
+  color: #cbd5e1;
 }
 
 .breadcrumb-bar {

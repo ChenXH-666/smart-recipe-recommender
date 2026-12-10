@@ -31,12 +31,16 @@
       </div>
     </el-card>
 
-    <div class="notes-list" v-loading="loading" element-loading-text="加载中...">
+    <div class="notes-list">
+      <template v-if="loading">
+        <SkeletonCard v-for="i in 3" :key="i" variant="text" />
+      </template>
+      <template v-else>
       <el-card
         v-for="note in items"
         :key="note.id"
         shadow="never"
-        class="note-card"
+        class="note-card fade-rise"
       >
         <div class="note-header">
           <el-avatar :size="40" :src="note.author_avatar_url || undefined" :icon="User" style="background:#2563eb" />
@@ -94,10 +98,8 @@
         </div>
       </el-card>
 
-      <div v-if="items.length === 0 && !loading" class="empty-state">
-        <el-icon :size="64"><DocumentDelete /></el-icon>
-        <p>还没有心得分享，快来写第一篇吧～</p>
-      </div>
+      <EmptyState v-if="items.length === 0" :icon="DocumentDelete" text="还没有心得分享，快来写第一篇吧～" />
+      </template>
     </div>
 
     <div class="pagination" v-if="total > pageSize">
@@ -137,12 +139,15 @@
 </template>
 
 <script setup>
+import { DocumentDelete } from '@element-plus/icons-vue'
+import EmptyState from '../components/EmptyState.vue'
 import { ref, reactive, computed, watch, onMounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { useUserStore } from '../stores/user'
 import { User } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { cookingNotes, recipes } from '../api'
+import SkeletonCard from '../components/SkeletonCard.vue'
 
 const userStore = useUserStore()
 const route = useRoute()
@@ -448,19 +453,7 @@ async function submitNote() {
   cursor: pointer;
 }
 
-.empty-state {
-  text-align: center;
-  padding: 60px 20px;
-  color: #94a3b8;
-  background: #ffffff;
-  border-radius: 14px;
-  border: 1px solid #e6ecf5;
-}
 
-.empty-state p {
-  margin-top: 12px;
-  font-size: 14px;
-}
 
 .pagination {
   display: flex;

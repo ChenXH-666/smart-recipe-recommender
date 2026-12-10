@@ -37,7 +37,7 @@
 
     <!-- 表格 -->
     <el-card shadow="never" class="section-card">
-      <el-table :data="items" v-loading="loading" stripe style="width: 100%">
+      <el-table :data="items" stripe style="width: 100%">
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="name" label="名称" min-width="200">
           <template #default="{ row }">
@@ -92,6 +92,10 @@
             </el-button>
           </template>
         </el-table-column>
+        <template #empty>
+          <SkeletonRows v-if="loading" :rows="5" />
+          <span v-else>暂无数据</span>
+        </template>
       </el-table>
       <div class="pagination-wrap" v-if="total > 0">
         <el-pagination
@@ -108,6 +112,7 @@
 </template>
 
 <script setup>
+import SkeletonRows from '../../components/SkeletonRows.vue'
 import { ref, onMounted } from 'vue'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { admin } from '../../api'

@@ -14,7 +14,7 @@
     </div>
 
     <div v-else class="todo-grid">
-      <div v-for="it in todo.items" :key="it.id" class="todo-card" @click="$router.push('/recipes/' + it.id)">
+      <div v-for="it in todo.items" :key="it.id" class="todo-card fade-rise" @click="$router.push('/recipes/' + it.id)">
         <div
           class="todo-cover"
           :class="{ 'cover-default': !hasRealCover(it) }"

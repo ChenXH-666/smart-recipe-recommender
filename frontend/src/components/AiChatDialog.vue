@@ -28,7 +28,7 @@
       <div class="chat-messages" ref="msgContainer">
         <div v-if="messages.length === 0 && !streaming" class="chat-empty">
           <div class="empty-icon">
-            <el-icon :size="26"><MagicStick /></el-icon>
+            <el-icon :size="30"><MagicStick /></el-icon>
           </div>
           <h3>我是你的 AI 烹饪助手</h3>
           <p class="empty-desc">告诉我你想吃什么，我来帮你挑</p>
@@ -177,7 +177,7 @@
 import { ref, watch, nextTick, onBeforeUnmount } from 'vue'
 import { ElMessage, ElNotification } from 'element-plus'
 // Markdown 渲染统一走公共工具（marked + DOMPurify 净化，防 XSS）
-import { renderMarkdown } from '../utils/markdown'
+import { renderAiReply } from '../utils/markdown'
 // SSE 流式读取与 token 校验统一走公共工具
 import { streamSSE } from '../utils/sse'
 import { getAuthToken } from '../utils/auth'
@@ -219,7 +219,7 @@ const quickTips = ref([
 ])
 
 // 渲染消息：先去除内容首尾的多余空白/换行，再走 Markdown 渲染，避免前后出现空白行
-const renderMsg = (t) => renderMarkdown((t || '').trim())
+const renderMsg = (t) => renderAiReply((t || '').trim())
 
 // 本地消息自增 key：v-for 不能用 index 作 key（编辑重答会截断数组，
 // index 复用会导致 DOM 状态错乱）；历史消息优先用服务端 id，本地新消息用自增序号
@@ -307,7 +307,7 @@ function onKeydown(e) {
   if (e.key === 'Escape' && props.visible) handleClose()
 }
 
-// renderMarkdown 由 ../utils/markdown 提供（marked + DOMPurify 净化）
+// renderAiReply 由 ../utils/markdown 提供（marked + DOMPurify 净化 + 引用编号转链接）
 
 function scrollToBottom() {
   if (msgContainer.value) {
@@ -518,9 +518,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .ai-panel {
   position: fixed;
   right: 104px;
-  bottom: 40px;
-  width: 440px;
-  height: min(680px, calc(100vh - 100px));
+  bottom: 32px;
+  width: min(580px, calc(100vw - 136px));
+  height: min(760px, calc(100vh - 104px));
   background: #ffffff;
   border: 1px solid var(--border-subtle);
   border-radius: 18px;
@@ -621,21 +621,26 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .chat-messages {
   flex: 1;
   overflow-y: auto;
-  padding: 18px 16px;
+  padding: 22px 22px;
   background: #f7f9fc;
 }
 
 /* ===== 空态 ===== */
+/* 面板较高时空态若顶对齐，下方会留一大片空白；改为整体垂直居中 */
 .chat-empty {
-  padding: 20px 4px 4px;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 4px;
   text-align: center;
 }
 
 .empty-icon {
-  width: 52px;
-  height: 52px;
-  margin: 0 auto 14px;
-  border-radius: 16px;
+  width: 60px;
+  height: 60px;
+  margin: 0 auto 16px;
+  border-radius: 18px;
   background: #eff6ff;
   color: #2563eb;
   display: flex;
@@ -645,14 +650,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 .chat-empty h3 {
   margin: 0 0 6px;
-  font-size: 16px;
+  font-size: 18px;
   color: #0f172a;
   font-weight: 600;
 }
 
 .empty-desc {
-  margin: 0 0 22px;
-  font-size: 13px;
+  margin: 0 0 26px;
+  font-size: 14px;
   color: #94a3b8;
 }
 
@@ -660,13 +665,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   text-align: left;
   font-size: 12px;
   color: #94a3b8;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 
+/* 面板变宽后预设问题排两列，避免一列细长条显得空 */
 .quick-tips {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .qt {
@@ -674,7 +680,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 11px 14px;
+  padding: 12px 14px;
   background: #ffffff;
   border: 1px solid #e6ecf5;
   border-radius: 12px;
@@ -757,7 +763,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .msg-body {
   flex: 1 1 auto;
   min-width: 0;
-  max-width: 82%;
+  max-width: 78%;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -966,6 +972,27 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   text-decoration: underline;
 }
 
+/* 引用编号 [n]：小号上标胶囊，点击在新标签页打开对应参考资料 */
+.markdown-body :deep(a.cite) {
+  display: inline-block;
+  min-width: 16px;
+  padding: 0 4px;
+  margin: 0 1px;
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+  color: #2563eb;
+  background: #eff6ff;
+  border-radius: 4px;
+  text-decoration: none;
+  vertical-align: super;
+}
+
+.markdown-body :deep(a.cite:hover) {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
 /* 等待阶段状态：用加载图标 + 文案替代闪烁光标 */
 .chat-stage {
   display: flex;
@@ -1071,6 +1098,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   .ai-panel-enter-from,
   .ai-panel-leave-to {
     transform: translateY(24px);
+  }
+  .quick-tips {
+    grid-template-columns: 1fr;
   }
 }
 </style>

@@ -497,6 +497,31 @@ h1, h2, h3, h4, h5, h6 {
   position: relative;
 }
 
+/* ====== 入场动画 ======
+   列表/网格卡片挂载时轻微上浮淡入，避免数据到达瞬间"整屏硬切"。
+   fill-mode 用 backwards 而非 both：动画结束后元素回到正常样式，
+   否则关键帧的 transform 会一直压住 :hover 的上浮效果。 */
+@keyframes fade-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.fade-rise {
+  animation: fade-rise 0.42s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-rise {
+    animation: none;
+  }
+}
+
 /* 工具类 */
 .text-primary { color: #2563eb; }
 .text-success { color: #22c55e; }

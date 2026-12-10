@@ -4,20 +4,25 @@
       <h2>热门菜谱</h2>
       <p>按浏览量排序的最受欢迎菜谱</p>
     </div>
-    <div class="recipe-grid" v-loading="loading" element-loading-text="加载中...">
-      <RecipeCard v-for="item in items" :key="item.id" :recipe="item" />
-      <div v-if="items.length === 0 && !loading" class="empty-state">
-        <el-icon :size="60"><DocumentDelete /></el-icon>
-        <p>暂无菜谱</p>
-      </div>
+    <div class="recipe-grid">
+      <template v-if="loading">
+        <SkeletonCard v-for="i in 8" :key="i" />
+      </template>
+      <template v-else>
+        <RecipeCard v-for="item in items" :key="item.id" :recipe="item" />
+        <EmptyState v-if="items.length === 0" :icon="DocumentDelete" text="暂无菜谱" />
+      </template>
     </div>
   </div>
 </template>
 
 <script setup>
+import { DocumentDelete } from '@element-plus/icons-vue'
+import EmptyState from '../components/EmptyState.vue'
 import { ref, onMounted } from 'vue'
 import { recipes } from '../api'
 import RecipeCard from '../components/RecipeCard.vue'
+import SkeletonCard from '../components/SkeletonCard.vue'
 
 const loading = ref(false)
 const items = ref([])
@@ -61,14 +66,5 @@ onMounted(load)
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: 18px;
   min-height: 300px;
-}
-.empty-state {
-  grid-column: 1 / -1;
-  text-align: center;
-  padding: 60px 20px;
-  color: #94a3b8;
-  background: #ffffff;
-  border: 1px solid #e6ecf5;
-  border-radius: 14px;
 }
 </style>

@@ -13,10 +13,15 @@
       </el-tabs>
     </el-card>
 
-    <div class="content" v-loading="loading" element-loading-text="加载中...">
+    <div class="content">
+      <div v-if="loading" class="grid">
+        <SkeletonCard v-for="i in 6" :key="i" />
+      </div>
+
+      <template v-else>
       <div v-if="tab === 'recipe' && recipeItems.length" class="grid">
         <div v-for="item in recipeItems" :key="item.favorite_id || item.data?.id" class="grid-item">
-          <div class="recipe-card" @click="goRecipe(item.data?.id)">
+          <div class="recipe-card fade-rise" @click="goRecipe(item.data?.id)">
             <div
               class="card-image"
               :class="{ 'cover-default': !hasRealCover(item) }"
@@ -56,7 +61,7 @@
 
       <div v-if="tab === 'meal_plan' && planItems.length" class="grid">
         <div v-for="item in planItems" :key="item.favorite_id || item.data?.id" class="grid-item">
-          <div class="plan-card" @click="goPlan(item.data?.id)">
+          <div class="plan-card fade-rise" @click="goPlan(item.data?.id)">
             <div class="plan-icon">
               <el-icon :size="32"><Menu /></el-icon>
             </div>
@@ -74,10 +79,8 @@
         </div>
       </div>
 
-      <div v-if="isEmpty" class="empty-state">
-        <el-icon :size="64"><Star /></el-icon>
-        <p>还没有收藏内容，快去发现喜欢的菜谱和套餐吧～</p>
-      </div>
+      <EmptyState v-if="isEmpty" :icon="Star" text="还没有收藏内容，快去发现喜欢的菜谱和套餐吧～" />
+      </template>
     </div>
 
     <div class="pagination" v-if="total > pageSize">
@@ -106,11 +109,14 @@
  * 数据流：切换 Tab → 重置页码 → LOAD → GET /users/favorites?favorite_type=... → 渲染
  * 后端返回的数据中，item.data 是被收藏对象的快照（菜谱或套餐信息）
  */
+import { Star } from '@element-plus/icons-vue'
+import EmptyState from '../../components/EmptyState.vue'
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { users } from '../../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { coverPlaceholderStyle, isDefaultCoverUrl } from '../../utils/coverPlaceholder'
+import SkeletonCard from '../../components/SkeletonCard.vue'
 
 const router = useRouter()
 const tab = ref('recipe')
@@ -364,20 +370,7 @@ load()
   margin-top: auto;
 }
 
-.empty-state {
-  grid-column: 1 / -1;
-  text-align: center;
-  padding: 60px 20px;
-  color: #94a3b8;
-  background: #fff;
-  border-radius: 14px;
-  border: 1px solid #e6ecf5;
-}
 
-.empty-state p {
-  margin-top: 12px;
-  font-size: 14px;
-}
 
 .pagination {
   display: flex;

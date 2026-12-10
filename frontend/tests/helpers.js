@@ -56,7 +56,7 @@ export function modules({ mocks = {}, globals = {} } = {}) {
       ElMessageBox: { confirm: async () => true },
     },
     'router/index.js': { default: { push: value => redirects.push(value) } },
-    'utils/markdown.js': { renderMarkdown: value => value },
+    'utils/markdown.js': { renderMarkdown: value => value, renderAiReply: value => value },
     ...mocks,
   }
   const cache = new Map()

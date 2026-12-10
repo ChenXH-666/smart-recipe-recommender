@@ -17,8 +17,12 @@
       </div>
     </el-card>
 
-    <div v-loading="loading" class="list">
-      <div v-for="p in items" :key="p.id" class="row-card" @click="$router.push(`/meal-plans/${p.id}`)">
+    <div class="list">
+      <template v-if="loading">
+        <SkeletonCard v-for="i in 4" :key="i" variant="row" />
+      </template>
+      <template v-else>
+      <div v-for="p in items" :key="p.id" class="row-card fade-rise" @click="$router.push(`/meal-plans/${p.id}`)">
         <div
           class="cover"
           :class="{ 'cover-default': !hasRealCover(p) }"
@@ -49,9 +53,10 @@
           <el-button size="small" text class="del-btn" @click="remove(p)">删除</el-button>
         </div>
       </div>
-      <div v-if="!items.length && !loading" class="empty-box">
+      <div v-if="!items.length" class="empty-box">
         <el-empty :description="emptyText" />
       </div>
+      </template>
     </div>
 
     <div class="pagination" v-if="total > pageSize">
@@ -66,6 +71,7 @@ import { ref, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { mealPlans } from '../../api'
 import { coverPlaceholderStyle, isDefaultCoverUrl } from '../../utils/coverPlaceholder'
+import SkeletonCard from '../../components/SkeletonCard.vue'
 
 const statusFilter = ref('')
 const items = ref([])

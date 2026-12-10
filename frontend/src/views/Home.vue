@@ -111,7 +111,7 @@
         </div>
       </template>
       <div class="plan-grid">
-        <div v-for="plan in mealPlans" :key="plan.id" class="plan-card" @click="$router.push('/meal-plans/' + plan.id)">
+        <div v-for="plan in mealPlans" :key="plan.id" class="plan-card fade-rise" @click="$router.push('/meal-plans/' + plan.id)">
           <div class="plan-icon">
             <el-icon :size="32"><Menu /></el-icon>
           </div>

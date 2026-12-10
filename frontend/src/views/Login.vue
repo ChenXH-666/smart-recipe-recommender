@@ -1,77 +1,56 @@
 <template>
-  <div class="login-page">
-    <div class="login-container">
-      <div class="login-left">
-        <div class="brand">
-          <el-icon :size="64" color="#fff"><DishDot /></el-icon>
-          <h1>智能菜谱推荐系统</h1>
-          <p>基于 AI 大模型的个性化美食推荐平台</p>
-        </div>
-        <div class="features">
-          <div class="feature-item">
-            <el-icon :size="20"><Search /></el-icon>
-            <span>智能菜谱搜索</span>
-          </div>
-          <div class="feature-item">
-            <el-icon :size="20"><MagicStick /></el-icon>
-            <span>AI 对话推荐</span>
-          </div>
-          <div class="feature-item">
-            <el-icon :size="20"><User /></el-icon>
-            <span>个性化套餐搭配</span>
-          </div>
-          <div class="feature-item">
-            <el-icon :size="20"><Collection /></el-icon>
-            <span>菜谱合集管理</span>
-          </div>
+  <div class="auth-page">
+    <AuthBrandPanel class="auth-brand" />
+
+    <main class="auth-main">
+      <div class="auth-form">
+        <header class="auth-head">
+          <h2>欢迎回来</h2>
+          <p>登录后即可使用 AI 助手、收藏与套餐搭配</p>
+        </header>
+
+        <el-form :model="form" :rules="rules" ref="formRef" class="form" @submit.prevent>
+          <el-form-item prop="username">
+            <el-input
+              v-model="form.username"
+              placeholder="请输入用户名或邮箱"
+              size="large"
+              :prefix-icon="User"
+              @keyup.enter="handleLogin"
+            />
+          </el-form-item>
+          <el-form-item prop="password">
+            <el-input
+              v-model="form.password"
+              type="password"
+              placeholder="请输入密码"
+              size="large"
+              show-password
+              :prefix-icon="Lock"
+              @keyup.enter="handleLogin"
+            />
+          </el-form-item>
+          <el-form-item>
+            <el-button
+              type="primary"
+              size="large"
+              class="submit-btn"
+              :loading="loading"
+              @click="handleLogin"
+            >
+              登 录
+            </el-button>
+          </el-form-item>
+        </el-form>
+
+        <div class="auth-foot">
+          <span>还没有账号？</span>
+          <el-button link type="primary" @click="$router.push('/register')">立即注册</el-button>
         </div>
       </div>
 
-      <div class="login-right">
-        <div class="login-card">
-          <div class="card-header">
-            <h2>欢迎登录</h2>
-            <p>请输入您的账号信息</p>
-          </div>
-          <el-form :model="form" :rules="rules" ref="formRef" class="login-form">
-            <el-form-item prop="username">
-              <el-input
-                v-model="form.username"
-                placeholder="请输入用户名或邮箱"
-                size="large"
-                :prefix-icon="User"
-              />
-            </el-form-item>
-            <el-form-item prop="password">
-              <el-input
-                v-model="form.password"
-                type="password"
-                placeholder="请输入密码"
-                size="large"
-                show-password
-                :prefix-icon="Lock"
-              />
-            </el-form-item>
-            <el-form-item>
-              <el-button
-                type="primary"
-                size="large"
-                :loading="loading"
-                @click="handleLogin"
-                style="width: 100%; height: 44px; font-size: 16px"
-              >
-                登 录
-              </el-button>
-            </el-form-item>
-          </el-form>
-          <div class="card-footer">
-            <span>还没有账号？</span>
-            <el-button link type="primary" @click="$router.push('/register')">立即注册</el-button>
-          </div>
-        </div>
-        <p class="copyright">智能菜谱推荐系统 © {{ new Date().getFullYear() }}</p>
-      </div>
-    </div>
+      <p class="copyright">智能菜谱推荐系统 © {{ new Date().getFullYear() }}</p>
+    </main>
   </div>
 </template>
 
@@ -80,6 +59,7 @@ import { ref, reactive } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '../stores/user'
 import { User, Lock } from '@element-plus/icons-vue'
+import AuthBrandPanel from '../components/AuthBrandPanel.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -111,174 +91,116 @@ async function handleLogin() {
 </script>
 
 <style scoped>
-.login-page {
+.auth-page {
   min-height: 100vh;
-  background: linear-gradient(135deg, #eff4fc 0%, #e8eefb 55%, #f5f8fd 100%);
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
+  background: #ffffff;
 }
 
-.login-container {
-  display: flex;
-  width: 100%;
-  max-width: 960px;
-  height: 560px;
-  background: #fff;
-  border-radius: 18px;
-  border: 1px solid #e3eaf5;
-  overflow: hidden;
-  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.12);
+.auth-brand {
+  flex: 0 0 46%;
 }
 
-.login-left {
+.auth-main {
   flex: 1;
-  background: linear-gradient(150deg, #0f2a5f 0%, #1e3a8a 45%, #2563eb 100%);
-  color: #fff;
-  padding: 48px 40px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  position: relative;
-  overflow: hidden;
-}
-
-.login-left::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(circle at 15% 8%, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 34%),
-    radial-gradient(circle at 88% 92%, rgba(96, 165, 250, 0.28) 0%, rgba(96, 165, 250, 0) 46%);
-  pointer-events: none;
-}
-
-.brand {
-  position: relative;
-  z-index: 1;
-}
-
-.brand h1 {
-  font-size: 28px;
-  font-weight: 700;
-  margin: 16px 0 8px;
-  letter-spacing: 0.5px;
-  color: #ffffff;
-}
-
-.brand p {
-  font-size: 14px;
-  opacity: 0.85;
-  line-height: 1.65;
-}
-
-.features {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-  position: relative;
-  z-index: 1;
-}
-
-.feature-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.13);
-  padding: 12px 16px;
-  border-radius: 10px;
-  font-size: 14px;
-  backdrop-filter: blur(10px);
-}
-
-.login-right {
-  flex: 1;
-  padding: 40px 56px;
+  min-width: 0;
+  padding: 48px 40px 32px;
   display: flex;
   flex-direction: column;
   justify-content: center;
+  align-items: center;
 }
 
-.login-card {
-  max-width: 360px;
+.auth-form {
   width: 100%;
-  margin: 0 auto;
+  max-width: 380px;
 }
 
-.card-header {
-  text-align: center;
+.auth-head {
   margin-bottom: 32px;
 }
 
-.card-header h2 {
-  font-size: 26px;
+.auth-head h2 {
+  margin: 0 0 8px;
+  font-size: 28px;
   font-weight: 700;
-  color: #1e293b;
-  margin-bottom: 8px;
+  color: #0f172a;
+  letter-spacing: 0.2px;
 }
 
-.card-header p {
+.auth-head p {
+  margin: 0;
   font-size: 14px;
   color: #94a3b8;
+  line-height: 1.6;
 }
 
-.login-form {
-  margin-bottom: 24px;
+.form :deep(.el-form-item) {
+  margin-bottom: 18px;
 }
 
-.login-form :deep(.el-input__wrapper) {
-  padding: 4px 12px;
-  border-radius: 10px;
-  box-shadow: 0 0 0 1px #dfe7f2;
+.form :deep(.el-input__wrapper) {
+  padding: 6px 14px;
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px #dfe7f2 inset;
 }
 
-.login-form :deep(.el-input__wrapper:hover) {
-  box-shadow: 0 0 0 1px #b9cdf0;
+.form :deep(.el-input__wrapper:hover) {
+  box-shadow: 0 0 0 1px #b9cdf0 inset;
 }
 
-.login-form :deep(.el-input__wrapper.is-focus) {
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.22);
+.form :deep(.el-input__wrapper.is-focus) {
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.22) inset;
 }
 
-.card-footer {
-  text-align: center;
+.submit-btn {
+  width: 100%;
+  height: 46px;
+  font-size: 16px;
+  border-radius: 12px;
+  border: none;
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.28);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.submit-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 12px 26px rgba(37, 99, 235, 0.34);
+  filter: brightness(1.04);
+}
+
+.auth-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   font-size: 14px;
-  color: #6b7280;
+  color: #64748b;
 }
 
 .copyright {
-  text-align: center;
-  margin-top: 32px;
+  margin: 40px 0 0;
   font-size: 12px;
-  color: #9ca3af;
+  color: #a8b3c4;
 }
 
-@media (max-width: 767px) {
-  .login-page {
-    padding: 12px;
-  }
-  .login-container {
+@media (max-width: 900px) {
+  .auth-page {
     flex-direction: column;
-    height: auto;
-    min-height: 0;
   }
-  .login-left {
-    padding: 32px 20px;
+  .auth-brand {
+    flex: none;
   }
-  .login-right {
-    padding: 28px 20px;
+  .auth-main {
+    padding: 32px 24px 24px;
+    justify-content: flex-start;
   }
-  .brand h1 {
+  .auth-head h2 {
     font-size: 24px;
   }
-  .features {
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-  }
-  .feature-item {
-    padding: 10px 12px;
-    font-size: 13px;
+  .copyright {
+    margin-top: 28px;
   }
 }
 </style>

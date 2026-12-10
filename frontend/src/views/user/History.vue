@@ -14,10 +14,14 @@
       </div>
     </el-card>
 
-    <div class="content" v-loading="loading" element-loading-text="加载中...">
-      <div v-if="items.length" class="grid">
+    <div class="content">
+      <div v-if="loading" class="grid">
+        <SkeletonCard v-for="i in 6" :key="i" />
+      </div>
+
+      <div v-else-if="items.length" class="grid">
         <div v-for="h in items" :key="h.id" class="grid-item">
-          <div class="recipe-card" @click="goDetail(h.data?.id)">
+          <div class="recipe-card fade-rise" @click="goDetail(h.data?.id)">
             <div
               class="card-image"
               :class="{ 'cover-default': !hasRealCover(h) }"
@@ -47,10 +51,11 @@
         </div>
       </div>
 
-      <div v-if="items.length === 0 && !loading" class="empty-state">
-        <el-icon :size="64"><Clock /></el-icon>
-        <p>暂无浏览记录，去逛逛感兴趣的菜谱吧～</p>
-      </div>
+      <EmptyState
+        v-if="items.length === 0 && !loading"
+        :icon="Clock"
+        text="暂无浏览记录，去逛逛感兴趣的菜谱吧～"
+      />
     </div>
 
     <div class="pagination" v-if="total > pageSize">
@@ -75,10 +80,13 @@
  *
  * 注意：清空历史功能因后端 DELETE /users/history 接口未实现，已暂时隐藏按钮。
  */
+import { Clock } from '@element-plus/icons-vue'
+import EmptyState from '../../components/EmptyState.vue'
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { users } from '../../api'
 import { coverPlaceholderStyle, isDefaultCoverUrl } from '../../utils/coverPlaceholder'
+import SkeletonCard from '../../components/SkeletonCard.vue'
 
 const router = useRouter()
 const items = ref([])
@@ -267,19 +275,7 @@ onMounted(load)
   gap: 4px;
 }
 
-.empty-state {
-  text-align: center;
-  padding: 60px 20px;
-  color: #94a3b8;
-  background: #fff;
-  border-radius: 14px;
-  border: 1px solid #e6ecf5;
-}
 
-.empty-state p {
-  margin-top: 12px;
-  font-size: 14px;
-}
 
 .pagination {
   display: flex;
